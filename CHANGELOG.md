@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.5
+
 - `gaxi capability` no longer fails on OpenAPI 3.0 instances for any operation
   whose success response names a schema entity, whether that is a single
   `$ref` or a collection of `$ref` items. On a Gitea OpenAPI 3 instance that
