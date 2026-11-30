@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.4
+
 - Instances that publish their API as OpenAPI 3.0 compile again. Gitea 28
   advertises `/openapi3.v1.json` from `/api/swagger`, and the compiler read it
   as Swagger 2. OpenAPI 3 keeps parameter types under `schema`, so every path
