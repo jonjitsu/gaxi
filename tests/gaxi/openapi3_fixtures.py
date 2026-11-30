@@ -79,6 +79,12 @@ OPENAPI3_DOCUMENT: dict[str, object] = {
                 "parameters": [OWNER, REPO, _path_id()],
                 "responses": {"200": {"$ref": "#/components/responses/ProjectColumnList"}},
             },
+            "post": {
+                "operationId": "repoCreateProjectColumn",
+                "parameters": [OWNER, REPO, _path_id()],
+                "requestBody": _json_body("CreateProjectColumnOption"),
+                "responses": {"201": {"$ref": "#/components/responses/ProjectColumn"}},
+            },
         },
         "/repos/{owner}/{repo}/projects/{id}/columns/{column_id}/issues": {
             "get": {
@@ -149,6 +155,11 @@ OPENAPI3_DOCUMENT: dict[str, object] = {
                     "board_type": {"type": "integer", "format": "int64", "enum": [0, 1, 2]},
                 },
             },
+            "CreateProjectColumnOption": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {"title": {"type": "string"}},
+            },
             "MoveProjectIssueOption": {
                 "type": "object",
                 "properties": {"column_id": {"type": "integer"}},
@@ -157,6 +168,8 @@ OPENAPI3_DOCUMENT: dict[str, object] = {
         "responses": {
             "Project": {"description": "Project", "content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/Project"}}}},
+            "ProjectColumn": {"description": "ProjectColumn", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/ProjectColumn"}}}},
             "ProjectList": {"description": "ProjectList", "content": {"application/json": {
                 "schema": {"type": "array",
                            "items": {"$ref": "#/components/schemas/Project"}}}}},

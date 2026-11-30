@@ -215,7 +215,7 @@ def _entity_schema(
     if spec is None:
         return None
     if spec.entity_ref:
-        return _resolved_schema(description, {"$ref": f"#/definitions/{spec.entity_ref}"})
+        return _resolved_schema(description, {"$ref": description.schema_ref(spec.entity_ref)})
     return _inline_entity_schema(description, spec.schema)
 
 

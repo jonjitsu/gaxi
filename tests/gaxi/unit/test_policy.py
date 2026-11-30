@@ -14,6 +14,7 @@ from gaxi.policy import (
 from gaxi.swagger import Description
 from tests.gaxi import support
 from tests.gaxi.fixtures import DOCUMENT, document_with_labels
+from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
 
 CATALOG = Catalog.from_document(DOCUMENT, origin=support.ORIGIN)
 
@@ -77,6 +78,24 @@ class PolicyTest(unittest.TestCase):
             ["updated_at", "string", False],
             ["assets", "array", False],
         ]
+
+    def test_entity_field_rows_follow_an_openapi3_response_reference(self) -> None:
+        catalog = Catalog.from_document(OPENAPI3_DOCUMENT, origin=support.ORIGIN)
+        cap = catalog.by_key["post:/repos/{owner}/{repo}/projects"]
+        rows = entity_field_rows(
+            catalog.description, cap.success_response(), ["id", "title", "state"],
+        )
+        assert rows == [
+            ["id", "integer", True],
+            ["title", "string", True],
+            ["state", "string", True],
+        ]
+
+    def test_entity_field_rows_follow_an_openapi3_column_reference(self) -> None:
+        catalog = Catalog.from_document(OPENAPI3_DOCUMENT, origin=support.ORIGIN)
+        cap = catalog.by_key["post:/repos/{owner}/{repo}/projects/{id}/columns"]
+        rows = entity_field_rows(catalog.description, cap.success_response(), ["id"])
+        assert rows == [["id", "integer", True], ["title", "string", False]]
 
     def test_entity_field_rows_follow_inline_array_items_without_entity_ref(self) -> None:
         description = Description({

@@ -30,6 +30,8 @@ EMPTY_STATUSES = (204, 304)
 TYPED_FIELDS = ("type", "format", "enum", "default", "items")
 JSON_MEDIA = "application/json"
 OTHER_MEDIA_RANK = 2  # JSON is rank 0, a `+json` suffix rank 1
+SWAGGER_SCHEMA_POINTER = "#/definitions/"
+OPENAPI_SCHEMA_POINTER = "#/components/schemas/"
 
 
 class Description:
@@ -55,6 +57,16 @@ class Description:
                 raise UnsupportedError(msg)
             node = self._dereference(ref)
         return node
+
+    def schema_ref(self, name: str) -> str:
+        """The internal JSON pointer to a named schema in this description's dialect.
+
+        `name` is a schema name as a `$ref` spells it, so it is already a valid
+        pointer token. OpenAPI 3 keeps schemas under `components`; Swagger 2
+        keeps them at the top level.
+        """
+        prefix = OPENAPI_SCHEMA_POINTER if "openapi" in self.raw else SWAGGER_SCHEMA_POINTER
+        return prefix + name
 
     def _dereference(self, ref: JsonValue) -> JsonValue:
         """Follow one internal JSON pointer."""

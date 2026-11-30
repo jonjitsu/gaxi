@@ -12,8 +12,9 @@ from gaxi.catalog import Catalog
 from gaxi.jsonshape import JsonObject
 from gaxi.swagger import Description, compile_description
 from tests.gaxi import support
-from tests.gaxi.fixtures import DOCUMENT
+from tests.gaxi.fixtures import DOCUMENT, ISSUE
 from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
+from tests.gaxi.openapi3_fixtures import PROJECT as PROJECT_SCHEMA
 
 PROJECTS = "/repos/{owner}/{repo}/projects"
 PROJECT = "/repos/{owner}/{repo}/projects/{id}"
@@ -333,6 +334,20 @@ class ReferenceTest(unittest.TestCase):
         assert project["type"] == "object"
         assert isinstance(empty, dict)
         assert empty["description"] == "APIEmpty"
+
+
+class SchemaPointerTest(unittest.TestCase):
+    def test_openapi3_schema_pointer_names_components(self) -> None:
+        description = Description(OPENAPI3_DOCUMENT)
+        ref = description.schema_ref("Project")
+        assert ref == "#/components/schemas/Project"
+        assert description.resolve({"$ref": ref}) == PROJECT_SCHEMA
+
+    def test_swagger_two_schema_pointer_names_definitions(self) -> None:
+        description = Description(DOCUMENT)
+        ref = description.schema_ref("Issue")
+        assert ref == "#/definitions/Issue"
+        assert description.resolve({"$ref": ref}) == ISSUE
 
 
 class Swagger2UnchangedTest(unittest.TestCase):

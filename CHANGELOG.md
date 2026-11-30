@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `gaxi capability` no longer fails on OpenAPI 3.0 instances for any operation
+  whose success response names a schema entity, whether that is a single
+  `$ref` or a collection of `$ref` items. On a Gitea OpenAPI 3 instance that
+  covers most capability detail views, not only a few POSTs. Examples are
+  GET collections such as `get:/repos/{owner}/{repo}/projects`, single GETs
+  such as `get:/repos/{owner}/{repo}/projects/{id}`, and POSTs such as
+  `post:/orgs/{org}/projects`. The entity-field lookup built a Swagger 2
+  pointer, `#/definitions/<Entity>`, for every entity. OpenAPI 3 keeps named
+  schemas under `#/components/schemas/`, so the pointer did not resolve, and
+  the command failed with `unresolvable reference #/definitions/Project`. Only
+  `capability` read entity fields, so `gaxi post` on the same operations was
+  never affected. `Description.schema_ref` now builds the pointer for the
+  document's dialect, and the policy no longer knows the schema layout.
+  Swagger 2.0 output is unchanged.
+
 ## 1.4.4
 
 - Instances that publish their API as OpenAPI 3.0 compile again. Gitea 28

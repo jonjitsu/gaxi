@@ -14,6 +14,7 @@ from gaxi.repo_context import RepositoryContext
 from gaxi.transport import Transport
 from tests.gaxi import support
 from tests.gaxi.fixtures import document_with_labels
+from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
 from tests.gaxi.support import json_response, response, run_cli
 
 PULLS = [
@@ -610,6 +611,26 @@ class SurfaceTest(unittest.TestCase):
         assert code == 0
         assert "policy[6]{property,value,source}:" in out
         assert "  entity,pull_requests,builtin" in out
+
+    def test_capability_resolves_an_openapi3_response_entity(self) -> None:
+        code, out, _ = run_cli(["capability", "post:/repos/{owner}/{repo}/projects"],
+                               document=OPENAPI3_DOCUMENT)
+        assert code == 0
+        assert "  title,body,string,true" in out
+        assert "  201,object,Project" in out
+        assert "entity_fields[3]{name,type,projected}:" in out
+        assert "  id,integer,true" in out
+        assert "  title,string,true" in out
+        assert "  state,string,true" in out
+
+    def test_capability_resolves_an_openapi3_column_entity(self) -> None:
+        code, out, _ = run_cli(
+            ["capability", "post:/repos/{owner}/{repo}/projects/{id}/columns"],
+            document=OPENAPI3_DOCUMENT,
+        )
+        assert code == 0
+        assert "  201,object,ProjectColumn" in out
+        assert "entity_fields[2]{name,type,projected}:" in out
 
     def test_skill_is_generated_without_credentials(self) -> None:
         code, out, _ = run_cli(["skill"], env={"GITEA_SERVER": support.ORIGIN,
