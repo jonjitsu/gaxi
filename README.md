@@ -2,8 +2,8 @@
 
 gaxi is an AXI bridge for Gitea-compatible instances. It turns one concrete
 caller request into exactly one capability that a connected instance
-advertises. Instance facts come from the Swagger 2.0 description, read at
-runtime. Local semantic policy supplies the AXI behavior that description does
+advertises. Instance facts come from the Swagger 2.0 or OpenAPI 3.0 description,
+read at runtime. Local semantic policy supplies the AXI behavior that description does
 not state, such as whether an operation is destructive and which fields a list
 shows. gaxi is not a generated API client, and it does not ship a checked-in
 command catalog. The contract is [AXI](https://axi.md).

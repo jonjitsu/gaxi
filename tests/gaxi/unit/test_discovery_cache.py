@@ -16,6 +16,7 @@ from gaxi.errors import GaxiError
 from gaxi.transport import RecordingTransport, Response
 from tests.gaxi import support
 from tests.gaxi.fixtures import DOCUMENT
+from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
 
 ORIGIN = support.ORIGIN
 
@@ -51,6 +52,37 @@ class CacheTest(unittest.TestCase):
         sent = revalidating.requests[0]["headers"]
         assert sent["If-None-Match"] == "v1"
         assert sent["If-Modified-Since"] == "yesterday"
+
+    def test_a_cached_openapi3_document_is_compiled_on_load(self) -> None:
+        # A cache written before the OpenAPI 3 compiler existed holds the raw
+        # document; loading recompiles it, so no cache version bump is needed.
+        path = discovery._cache_path(ORIGIN, self.cache)
+        path.write_text(json.dumps({
+            "origin": ORIGIN,
+            "source_url": ORIGIN + "/openapi3.v1.json",
+            "fetched": time.time(),
+            "document": OPENAPI3_DOCUMENT,
+        }), encoding="utf-8")
+        catalog, requests = load_catalog(ORIGIN, RecordingTransport([]), self.cache)
+        assert requests == 0
+        assert catalog.base_path == "/api/v1"
+        assert catalog.by_key["get:/repos/{owner}/{repo}/projects"].available
+
+    def test_a_revalidated_openapi3_cache_is_compiled_on_load(self) -> None:
+        path = discovery._cache_path(ORIGIN, self.cache)
+        path.write_text(json.dumps({
+            "origin": ORIGIN,
+            "source_url": ORIGIN + "/openapi3.v1.json",
+            "etag": "v1",
+            "fetched": time.time(),
+            "document": OPENAPI3_DOCUMENT,
+        }), encoding="utf-8")
+        with unittest.mock.patch.object(time, "time", return_value=time.time() + 10_000):
+            catalog, requests = load_catalog(
+                ORIGIN, RecordingTransport([Response(304, [])]), self.cache,
+            )
+        assert requests == 1
+        assert catalog.by_key["get:/repos/{owner}/{repo}/projects"].available
 
     def test_a_stale_cache_accepts_a_replacement_document(self) -> None:
         transport = RecordingTransport([swagger(), swagger({"ETag": "v1"})])

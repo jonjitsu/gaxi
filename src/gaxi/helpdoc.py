@@ -229,6 +229,6 @@ def version_document() -> Document:
     mapping.add("name", Scalar(executable()))
     mapping.add("version", Scalar(gaxi.__version__))
     mapping.add("policy_bundle", Scalar(BUNDLE_VERSION))
-    mapping.add("description_support", Scalar("swagger 2.0"))
+    mapping.add("description_support", Scalar("swagger 2.0, openapi 3.0"))
     document.add("gaxi", mapping)
     return document

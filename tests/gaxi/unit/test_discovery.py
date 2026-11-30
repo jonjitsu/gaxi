@@ -14,6 +14,7 @@ from gaxi.repo_context import RepositoryContext, parse_remote
 from gaxi.transport import RecordingTransport, Response
 from tests.gaxi import support
 from tests.gaxi.fixtures import DOCUMENT
+from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
 
 
 def html(body: str, url: str = "https://gitea.example.com/api/swagger") -> Response:
@@ -138,6 +139,29 @@ class CatalogFetchTest(unittest.TestCase):
         with pytest.raises(GaxiError) as caught:
             load_catalog("https://other.example.com", transport, self.directory)
         assert "unsupported description version" in caught.value.message
+
+    def test_openapi3_description_is_accepted_from_the_discovery_page(self) -> None:
+        transport = RecordingTransport([
+            html('<div data-source="/openapi3.v1.json"></div>'),
+            Response(200, [("Content-Type", "application/json")],
+                     json.dumps(OPENAPI3_DOCUMENT).encode("utf-8")),
+        ])
+        catalog, requests = load_catalog(support.ORIGIN, transport, self.directory)
+        assert requests == 2
+        assert transport.requests[1]["url"] == "https://gitea.example.com/openapi3.v1.json"
+        assert catalog.base_path == "/api/v1"
+        assert catalog.by_key["get:/repos/{owner}/{repo}/projects"].available
+
+    def test_unsupported_swagger_version_names_the_supported_dialects(self) -> None:
+        document = json.dumps({"swagger": "1.2", "paths": {}})
+        transport = RecordingTransport([
+            html('<div data-source="/swagger.v1.json"></div>'),
+            Response(200, [("Content-Type", "application/json")], document.encode()),
+        ])
+        with pytest.raises(GaxiError) as caught:
+            load_catalog("https://other.example.com", transport, self.directory)
+        assert caught.value.message == "unsupported description version 1.2"
+        assert ("supported", "swagger 2.0, openapi 3.0") in caught.value.details
 
 
 if __name__ == "__main__":

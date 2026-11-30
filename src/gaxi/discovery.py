@@ -31,6 +31,8 @@ LogRequest = Callable[[str, str], None]
 DISCOVERY_PATH = "/api/swagger"
 FALLBACK_DOCUMENT = "/swagger.v1.json"
 DATA_SOURCE = re.compile(r"""data-source\s*=\s*["']([^"']+)["']""")
+OPENAPI_VERSION = re.compile(r"3\.0(\.\d+)?")
+SUPPORTED_DESCRIPTIONS = "swagger 2.0, openapi 3.0"
 DEFAULT_TTL = 3600
 DIGEST_LENGTH = 32
 
@@ -290,13 +292,30 @@ def _parse_document(response: Response, source_url: str) -> JsonObject:
     if not isinstance(document, dict) or "paths" not in document:
         msg = "instance description declares no paths"
         raise GaxiError(msg, details=[("request", f"GET {source_url}")])
-    if document.get("swagger", "").split(".")[0] not in {"2", ""}:
-        msg = f"unsupported description version {document.get('swagger')}"
+    if not _supported_version(document):
+        msg = f"unsupported description version {_declared_version(document)}"
         raise GaxiError(
             msg,
-            details=[("request", f"GET {source_url}"), ("supported", "swagger 2.0")],
+            details=[
+                ("request", f"GET {source_url}"),
+                ("supported", SUPPORTED_DESCRIPTIONS),
+            ],
         )
     return document
+
+
+def _declared_version(document: JsonObject) -> str:
+    """The dialect version an OpenAPI 3 or Swagger 2 description declares."""
+    if "openapi" in document:
+        return str(document["openapi"])
+    return str(document.get("swagger", ""))
+
+
+def _supported_version(document: JsonObject) -> bool:
+    """Whether the compiler understands the declared dialect: Swagger 2.0 or OpenAPI 3.0.x."""
+    if "openapi" in document:
+        return OPENAPI_VERSION.fullmatch(str(document["openapi"])) is not None
+    return str(document.get("swagger", "")).split(".")[0] in {"2", ""}
 
 
 def _discover_document_url(

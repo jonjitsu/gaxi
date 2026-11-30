@@ -62,7 +62,7 @@ flowchart TB
     end
 
     subgraph model["Advertised capability model and semantics"]
-        swagger["swagger.py<br/>compile Swagger 2.0"]
+        swagger["swagger.py<br/>compile Swagger 2.0 and OpenAPI 3.0"]
         capability["capability.py<br/>Capability, Param, ResponseSpec"]
         catalog["catalog.py<br/>search, match, resolve"]
         policy["policy.py + policy_data.py<br/>execution and presentation policy"]

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Instances that publish their API as OpenAPI 3.0 compile again. Gitea 28
+  advertises `/openapi3.v1.json` from `/api/swagger`, and the compiler read it
+  as Swagger 2. OpenAPI 3 keeps parameter types under `schema`, so every path
+  and query parameter had type `None`, and 499 of 537 capabilities were reported
+  unavailable with `unsupported parameter type None`. The compiler now reads
+  parameter types, formats, enums, defaults, and array items from `schema`;
+  binds a JSON `requestBody` as the body parameter, named by
+  `x-originalParamName` (default `body`) and honouring `required`; takes a
+  response schema from `content` when the response has no Swagger 2 `schema`;
+  and takes the base path from `servers`. On Gitea 28, 533 of 537 capabilities
+  now compile. The four that remain unavailable send a `text/plain`,
+  `application/octet-stream`, or `multipart/form-data` request body. The bridge
+  sends bodies as JSON, so those capabilities name their media type instead of
+  binding the wrong encoding. File uploads on OpenAPI 3 instances are among them
+  until multipart bodies are supported. Swagger 2.0 compilation is unchanged.
+  Descriptions declaring another version are still rejected, and the error and
+  `--version` now name both supported dialects. Cached descriptions are
+  recompiled on load, so existing caches need no migration.
+
 ## 1.4.3
 
 - Added a root `README.md`. It records the Nix flake, clone, and GitHub
