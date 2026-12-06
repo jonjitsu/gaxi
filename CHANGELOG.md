@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+- `gaxi capability` shows each input's description. The inputs table had
+  only name, location, type, and required, so the compiled descriptions never
+  reached the caller. On a project route, `issue_id` is the issue's internal
+  id, not its number, and nothing in the output said so. The table now has a
+  `description` column. An OpenAPI 3 parameter without its own description
+  uses its schema's, and each body property shows its own description. Text
+  is collapsed onto one line and clipped to the 160 character summary limit,
+  so a long spec description cannot swell the table. A Swagger 2.0 body
+  property defined only by a `$ref` now shows the referenced schema's type and
+  description, where it showed `string` and an empty cell. A `$ref` that cannot
+  be followed, such as an external or dangling one, keeps the property's own
+  metadata, so the detail view still renders with exit 0. Swagger 2.0 and
+  OpenAPI 3 compilation is otherwise unchanged.
+- The default Issue projection is now `id, number, title, state`. It was
+  `number, title, state, updated_at`, so the internal `id` landed in
+  `omitted[]`, and reading it meant `--output json` or `--fields`. `id` is the
+  value a project route takes as `issue_id`. `updated_at` is dropped to keep
+  the default at four fields, so it now needs `--fields`. Collection headers
+  change to `{id,number,title,state}`. The next-step detail hint still uses
+  `<number>`, because the planner now skips a leading identifier that cannot
+  fill the placeholder. A batch with a failed row keeps four columns in total,
+  so its table shows `id` and `number` where it showed `number` and `title`.
+- Project issue routes accept the issue's `owner/repo#N` reference for
+  `issue_id`. Before, `issue_id` took only the internal id, which the web UI
+  never shows, so a caller who knew the issue number had to look the id up by
+  hand. Name the issue with an assignment on the placeholder path:
+  `gaxi post '/repos/acme/widgets/projects/3/issues/{issue_id}/move' issue_id=acme/widgets#250 column_id=7 --allow-unknown`.
+  The percent-encoded reference still works in a concrete path, for example
+  `.../issues/acme%2Fwidgets%23250/move`, and a bare integer is still the
+  internal id and makes no lookup. The placeholder rule covers project routes'
+  `issue_id` only; an `issue_id=` on any other route is still an unknown input.
+  The bridge
+  looks the issue up through the advertised `GET /repos/{owner}/{repo}/issues/{index}`,
+  filling that capability's own path template, and substitutes its `id` before
+  the mutation is sent. The lookup runs only after the policy and transport
+  checks, so a refused mutation, such as one without `--allow-unknown`, sends
+  no request at all, lookup included. A reference that does not resolve fails
+  with exit 1 and a structured error, and the mutation is not sent. An
+  unencoded `owner/repo#N` in a path now fails with the assignment form as its
+  next command. A placeholder with no value, or an `issue_id=` on a path that
+  already names the issue, is a usage error with exit 2. An empty or blank
+  `issue_id=` counts as no value, and it is refused before any request. Only
+  the advertised POST add-to-column and move routes take a reference. The same
+  templates also advertise DELETE, which never looks an issue up: a removal is
+  sent with its path as given. `--dry-run` still performs the lookup, because
+  the request it prints needs the id, and it shows the resolution as
+  `issue_ref: acme/widgets#250 -> 1091`. Its help says so. A hint the bridge
+  prints keeps the caller's `--dry-run`, `--allow-unknown`, and `--yes`, so a
+  replayed dry run stays a dry run and never sends the mutation. The
+  `gaxi capability` output lists the reference form in `help[]` for these
+  routes. The
+  server's spec does not say the reference is accepted, so the bridge does.
+
 ## 1.4.5
 
 - `gaxi capability` no longer fails on OpenAPI 3.0 instances for any operation

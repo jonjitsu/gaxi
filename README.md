@@ -295,8 +295,9 @@ combined on any request. `--save <path>` streams one response body to a file
 and prints a receipt. `--overwrite` lets that write replace an existing file.
 `--raw` writes the successful response bytes to stdout. `--dry-run` resolves,
 binds, and validates, then skips the API operation. Swagger discovery can
-still fetch the description. The [CLI reference](docs/cli.md) says
-`--dry-run` resolves, binds, and validates without sending a request.
+still fetch the description. An `owner/repo#N` issue reference still makes
+its GET lookup first. The [CLI reference](docs/cli.md) lists what
+`--dry-run` still sends.
 
 Pass `--as <method:path-template>` or `--operation <operationId>` when the
 most specific matching capabilities tie. When one match is more specific than

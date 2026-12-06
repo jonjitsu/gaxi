@@ -13,7 +13,7 @@ from gaxi.jsonshape import JsonObject
 from gaxi.swagger import Description, compile_description
 from tests.gaxi import support
 from tests.gaxi.fixtures import DOCUMENT, ISSUE
-from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
+from tests.gaxi.openapi3_fixtures import ISSUE_ID_DESCRIPTION, OPENAPI3_DOCUMENT
 from tests.gaxi.openapi3_fixtures import PROJECT as PROJECT_SCHEMA
 
 PROJECTS = "/repos/{owner}/{repo}/projects"
@@ -370,3 +370,68 @@ class Swagger2UnchangedTest(unittest.TestCase):
         assert cap.produces == ["application/json"]
         pulls = capability(DOCUMENT, "get", "/repos/{owner}/{repo}/pulls")
         assert pulls.produces == ["application/json"]
+
+
+class ParameterDescriptionTest(unittest.TestCase):
+    def test_an_openapi3_path_parameter_keeps_its_own_description(self) -> None:
+        issue_id = param(capability(OPENAPI3_DOCUMENT, "post", MOVE), "issue_id")
+        assert issue_id.description == ISSUE_ID_DESCRIPTION
+
+    def test_a_swagger_two_parameter_keeps_its_description(self) -> None:
+        index = param(capability(DOCUMENT, "get", "/repos/{owner}/{repo}/issues/{index}"),
+                      "index")
+        assert index.description == "Issue number within the repository."
+
+    def test_a_parameter_without_any_description_is_empty(self) -> None:
+        page = param(capability(DOCUMENT, "get", "/repos/{owner}/{repo}/pulls"), "page")
+        assert page.description == ""
+
+    def test_an_openapi3_parameter_falls_back_to_its_schema_description(self) -> None:
+        raw = openapi({"/x/{id}": {"get": {"parameters": [
+            {"name": "id", "in": "path", "required": True,
+             "schema": {"type": "integer", "description": "Schema text."}}],
+            "responses": {}}}})
+        assert param(capability(raw, "get", "/x/{id}"), "id").description == "Schema text."
+
+    def test_a_parameter_description_wins_over_its_schema_description(self) -> None:
+        raw = openapi({"/x/{id}": {"get": {"parameters": [
+            {"name": "id", "in": "path", "required": True, "description": "Own text.",
+             "schema": {"type": "integer", "description": "Schema text."}}],
+            "responses": {}}}})
+        assert param(capability(raw, "get", "/x/{id}"), "id").description == "Own text."
+
+    def test_a_schema_reference_supplies_the_fallback_description(self) -> None:
+        raw = openapi({"/x": {"get": {"parameters": [
+            {"name": "limit", "in": "query",
+             "schema": {"$ref": "#/components/schemas/Limit"}}],
+            "responses": {}}}}, schemas={"Limit": {"type": "integer",
+                                                   "description": "Page size."}})
+        assert param(capability(raw, "get", "/x"), "limit").description == "Page size."
+
+    def test_a_swagger_two_body_parameter_keeps_its_description(self) -> None:
+        raw: JsonObject = {"swagger": "2.0", "info": {"title": "t", "version": "1"},
+                           "paths": {"/x": {"post": {"parameters": [
+                               {"name": "body", "in": "body", "description": "The option.",
+                                "schema": {"type": "object"}}],
+                               "responses": {}}}}}
+        body = capability(raw, "post", "/x").body
+        assert body is not None
+        assert body.description == "The option."
+
+    def test_a_request_body_falls_back_to_its_schema_description(self) -> None:
+        raw = openapi({"/x": {"post": {
+            "requestBody": {"content": {"application/json": {
+                "schema": {"type": "object", "description": "Body text."}}}},
+            "responses": {}}}})
+        body = capability(raw, "post", "/x").body
+        assert body is not None
+        assert body.description == "Body text."
+
+    def test_a_request_body_keeps_its_own_description(self) -> None:
+        raw = openapi({"/x": {"post": {
+            "requestBody": {"description": "Own body.", "content": {"application/json": {
+                "schema": {"type": "object", "description": "Body text."}}}},
+            "responses": {}}}})
+        body = capability(raw, "post", "/x").body
+        assert body is not None
+        assert body.description == "Own body."

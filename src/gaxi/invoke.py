@@ -12,8 +12,9 @@ from gaxi.binding import bind
 from gaxi.classify import Classification, classify
 from gaxi.download import save
 from gaxi.errors import EXIT_FAILURE, GaxiError, UsageError
-from gaxi.http import FIRST_FAILURE, FIRST_REDIRECT, FIRST_SUCCESS, parse_int
+from gaxi.http import FIRST_FAILURE, FIRST_REDIRECT, FIRST_SUCCESS, parse_int, request_headers
 from gaxi.invocation import Fetched, Invocation, Outcome
+from gaxi.issue_ref import reference_hint, resolve_issue_ref, take_assignment
 from gaxi.naming import command
 from gaxi.planner import Planner
 from gaxi.render import file_receipt
@@ -31,7 +32,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from gaxi.binding import Binding
-    from gaxi.capability import Capability
     from gaxi.jsonshape import JsonValue
     from gaxi.session import Session
     from gaxi.transport import Response
@@ -81,6 +81,7 @@ def run_request(
     invocation = _resolve_invocation(session, method, raw_path, assignments)
     _check_execution_policy(invocation)
     _check_transport_options(invocation)
+    invocation = resolve_issue_ref(invocation)
 
     request = session.options.request
     if request.dry_run:
@@ -113,7 +114,7 @@ def fetch(
     )
     _check_execution_policy(invocation)
     _check_transport_options(invocation)
-    return _fetch_prepared(invocation)
+    return _fetch_prepared(resolve_issue_ref(invocation))
 
 
 def _resolve_invocation(
@@ -135,7 +136,14 @@ def _resolve_invocation(
             help_commands=build(command(method, _suggested_path(session, raw_path))),
         )
     catalog = session.catalog
-    cap, path_values = catalog.resolve(method, path, request.selector)
+    try:
+        cap, path_values = catalog.resolve(method, path, request.selector)
+    except GaxiError as exc:
+        hint = reference_hint(method, path, assignments, request.replay_flags())
+        if hint is not None:
+            exc.help_commands = build(hint, *exc.help_commands)
+        raise
+    path, path_values, assignments = take_assignment(cap, path, path_values, assignments)
     props = session.policy.resolve(cap)
     binding = bind(
         cap,
@@ -300,16 +308,6 @@ def _check_transport_options(inv: Invocation) -> None:
 # request construction -----------------------------------------------------
 
 
-def _headers(session: Session, cap: Capability) -> dict[str, str]:
-    headers = {"Accept": "application/json"}
-    if cap.produces:
-        headers["Accept"] = ", ".join(cap.produces)
-    credential = session.credential
-    if credential:
-        headers.update(credential.headers())
-    return headers
-
-
 def _encode_body(binding: Binding) -> tuple[bytes | None, str | None]:
     if binding.files:
         return _multipart(binding)
@@ -342,7 +340,7 @@ def _multipart(binding: Binding) -> tuple[bytes, str]:
 def _exchange(inv: Invocation) -> Response:
     session = inv.session
     url = session.instance.url(inv.path, inv.binding.query_string())
-    headers = _headers(session, inv.cap)
+    headers = request_headers(inv.cap, session.credential)
     body, content_type = _encode_body(inv.binding)
     if content_type:
         headers["Content-Type"] = content_type

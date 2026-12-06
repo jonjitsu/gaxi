@@ -59,6 +59,11 @@ class PolicyTest(unittest.TestCase):
         assert props.entity == "pull_requests"
         assert props.projection == ["number", "title", "state", "merged"]
 
+    def test_issue_projection_keeps_the_internal_id_ahead_of_the_number(self) -> None:
+        props = self.resolve("get:/repos/{owner}/{repo}/issues/{index}")
+        assert props.entity == "issues"
+        assert props.projection == ["id", "number", "title", "state"]
+
     def test_comment_projection_includes_body(self) -> None:
         props = self.resolve("get:/repos/{owner}/{repo}/issues/{index}/comments")
         assert props.entity == "comments"

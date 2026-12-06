@@ -397,6 +397,8 @@ def _dry_run_mapping(inv: Invocation) -> Mapping:
     mapping = Mapping()
     request = f"{inv.method.upper()} {inv.path}" + (f"?{query}" if query else "")
     mapping.add("request", Scalar(request))
+    if inv.issue_ref is not None:
+        mapping.add("issue_ref", Scalar(inv.issue_ref.describe()))
     mapping.add("url", Scalar(session.instance.url(inv.path, query)))
     mapping.add("capability", Scalar(inv.cap.key))
     if inv.cap.operation_id:

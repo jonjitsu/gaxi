@@ -25,6 +25,7 @@ PULL_REQUEST = {
 ISSUE = {
     "type": "object",
     "properties": {
+        "id": {"type": "integer"},
         "number": {"type": "integer"},
         "title": {"type": "string"},
         "state": {"type": "string"},
@@ -107,7 +108,7 @@ DOCUMENT = {
             "properties": {
                 "title": {"type": "string"},
                 "body": {"type": "string"},
-                "closed": {"type": "boolean"},
+                "closed": {"type": "boolean", "description": "Create the issue already closed."},
                 "labels": {"type": "array", "items": {"type": "integer"}},
             },
         },
@@ -203,7 +204,8 @@ DOCUMENT = {
             "get": {
                 "operationId": "issueGetIssue",
                 "parameters": _repo_params([
-                    {"name": "index", "in": "path", "type": "integer", "required": True}]),
+                    {"name": "index", "in": "path", "type": "integer", "required": True,
+                     "description": "Issue number within the repository."}]),
                 "responses": {"200": {"description": "Issue",
                                       "schema": {"$ref": "#/definitions/Issue"}}},
             },

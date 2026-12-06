@@ -28,9 +28,16 @@ OWNER = {"name": "owner", "in": "path", "required": True, "schema": {"type": "st
 REPO = {"name": "repo", "in": "path", "required": True, "schema": {"type": "string"}}
 
 
-def _path_id(name: str = "id") -> dict[str, object]:
-    return {"name": name, "in": "path", "required": True,
-            "schema": {"type": "integer", "format": "int64"}}
+def _path_id(name: str = "id", description: str = "") -> dict[str, object]:
+    param: dict[str, object] = {"name": name, "in": "path", "required": True,
+                                "schema": {"type": "integer", "format": "int64"}}
+    if description:
+        param["description"] = description
+    return param
+
+
+ISSUE_ID_DESCRIPTION = "Internal id of the issue."
+INDEX_DESCRIPTION = "Issue number within the repository."
 
 
 def _json_body(schema: str, *, required: bool = True) -> dict[str, object]:
@@ -93,12 +100,36 @@ OPENAPI3_DOCUMENT: dict[str, object] = {
                 "responses": {"200": {"$ref": "#/components/responses/IssueList"}},
             },
         },
+        "/repos/{owner}/{repo}/projects/{id}/columns/{column_id}/issues/{issue_id}": {
+            "post": {
+                "operationId": "repoAddProjectColumnIssue",
+                "parameters": [OWNER, REPO, _path_id(), _path_id("column_id"),
+                               _path_id("issue_id", ISSUE_ID_DESCRIPTION)],
+                "responses": {"204": {"$ref": "#/components/responses/empty"}},
+            },
+            "delete": {
+                "operationId": "repoRemoveProjectColumnIssue",
+                "parameters": [OWNER, REPO, _path_id(), _path_id("column_id"),
+                               _path_id("issue_id", ISSUE_ID_DESCRIPTION)],
+                "responses": {"204": {"$ref": "#/components/responses/empty"}},
+            },
+        },
         "/repos/{owner}/{repo}/projects/{id}/issues/{issue_id}/move": {
             "post": {
                 "operationId": "repoMoveProjectIssue",
-                "parameters": [OWNER, REPO, _path_id(), _path_id("issue_id")],
+                "parameters": [OWNER, REPO, _path_id(),
+                               _path_id("issue_id", ISSUE_ID_DESCRIPTION)],
                 "requestBody": _json_body("MoveProjectIssueOption"),
                 "responses": {"204": {"$ref": "#/components/responses/empty"}},
+            },
+        },
+        "/repos/{owner}/{repo}/issues/{index}": {
+            "get": {
+                "operationId": "issueGetIssue",
+                "parameters": [OWNER, REPO, {"name": "index", "in": "path", "required": True,
+                                             "description": INDEX_DESCRIPTION,
+                                             "schema": {"type": "integer", "format": "int64"}}],
+                "responses": {"200": {"$ref": "#/components/responses/Issue"}},
             },
         },
         "/repos/{owner}/{repo}/projects/{id}": {
@@ -162,7 +193,8 @@ OPENAPI3_DOCUMENT: dict[str, object] = {
             },
             "MoveProjectIssueOption": {
                 "type": "object",
-                "properties": {"column_id": {"type": "integer"}},
+                "properties": {"column_id": {
+                    "type": "integer", "description": "Column the issue moves to."}},
             },
         },
         "responses": {
@@ -176,6 +208,8 @@ OPENAPI3_DOCUMENT: dict[str, object] = {
             "ProjectColumnList": {"description": "ProjectColumnList", "content": {
                 "application/json": {"schema": {"type": "array", "items": {
                     "$ref": "#/components/schemas/ProjectColumn"}}}}},
+            "Issue": {"description": "Issue", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/Issue"}}}},
             "IssueList": {"description": "IssueList", "content": {"application/json": {
                 "schema": {"type": "array",
                            "items": {"$ref": "#/components/schemas/Issue"}}}}},

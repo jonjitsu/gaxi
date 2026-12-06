@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from gaxi.errors import UsageError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 DEFAULT_TIMEOUT = 30
 OUTPUT_FORMATS = ("toon", "json", "yaml")
@@ -31,6 +31,24 @@ class RequestOptions:
     input_json_source: str | None = None
     fields: tuple[str, ...] | None = None
     full: bool = False
+
+    def replay_flags(self, extra: Iterable[str] = ()) -> list[str]:
+        """The flags a replayed command keeps, then the extra flags it adds.
+
+        A replay that dropped `--dry-run` would send the mutation the caller meant to
+        preview, so the caller's dry-run and acknowledgements carry forward. A flag
+        already carried is not repeated.
+        """
+        carried = [
+            flag
+            for flag, on in (
+                ("--dry-run", self.dry_run),
+                ("--allow-unknown", self.allow_unknown),
+                ("--yes", self.yes),
+            )
+            if on
+        ]
+        return [*carried, *(item for item in extra if item not in carried)]
 
 
 @dataclass(frozen=True)

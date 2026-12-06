@@ -38,7 +38,7 @@ Output: collection, detail object, content, or file receipt
 | `--operation <operationId>` | id | none | Disambiguate by Swagger operationId. |
 | `--yes` | flag | false | Acknowledge a known destructive mutation. |
 | `--allow-unknown` | flag | false | Acknowledge a mutation with unknown semantics. |
-| `--dry-run` | flag | false | Resolve, bind, and validate without sending a request. |
+| `--dry-run` | flag | false | Resolve, bind, and validate without sending the mutation. An owner/repo#N issue_id still makes a GET lookup first, to print the internal id. |
 
 Examples:
 
@@ -69,7 +69,7 @@ Output: detail object, collection, or status result
 | `--operation <operationId>` | id | none | Disambiguate by Swagger operationId. |
 | `--yes` | flag | false | Acknowledge a known destructive mutation. |
 | `--allow-unknown` | flag | false | Acknowledge a mutation with unknown semantics. |
-| `--dry-run` | flag | false | Resolve, bind, and validate without sending a request. |
+| `--dry-run` | flag | false | Resolve, bind, and validate without sending the mutation. An owner/repo#N issue_id still makes a GET lookup first, to print the internal id. |
 
 Examples:
 
@@ -101,7 +101,7 @@ Output: detail object, collection, or status result
 | `--operation <operationId>` | id | none | Disambiguate by Swagger operationId. |
 | `--yes` | flag | false | Acknowledge a known destructive mutation. |
 | `--allow-unknown` | flag | false | Acknowledge a mutation with unknown semantics. |
-| `--dry-run` | flag | false | Resolve, bind, and validate without sending a request. |
+| `--dry-run` | flag | false | Resolve, bind, and validate without sending the mutation. An owner/repo#N issue_id still makes a GET lookup first, to print the internal id. |
 
 Examples:
 
@@ -131,7 +131,7 @@ Output: detail object, collection, or status result
 | `--operation <operationId>` | id | none | Disambiguate by Swagger operationId. |
 | `--yes` | flag | false | Acknowledge a known destructive mutation. |
 | `--allow-unknown` | flag | false | Acknowledge a mutation with unknown semantics. |
-| `--dry-run` | flag | false | Resolve, bind, and validate without sending a request. |
+| `--dry-run` | flag | false | Resolve, bind, and validate without sending the mutation. An owner/repo#N issue_id still makes a GET lookup first, to print the internal id. |
 
 Examples:
 
@@ -161,7 +161,7 @@ Output: collection or status result
 | `--operation <operationId>` | id | none | Disambiguate by Swagger operationId. |
 | `--yes` | flag | false | Acknowledge a known destructive mutation. |
 | `--allow-unknown` | flag | false | Acknowledge a mutation with unknown semantics. |
-| `--dry-run` | flag | false | Resolve, bind, and validate without sending a request. |
+| `--dry-run` | flag | false | Resolve, bind, and validate without sending the mutation. An owner/repo#N issue_id still makes a GET lookup first, to print the internal id. |
 
 Examples:
 

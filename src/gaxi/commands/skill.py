@@ -102,7 +102,8 @@ def run(session: Session) -> str:
         "",
         "- Known destructive mutations require `--yes` on every invocation.",
         "- Mutations whose semantics policy does not know require `--allow-unknown`.",
-        "- Nothing ever prompts; `--dry-run` validates without sending a request.",
+        ("- Nothing ever prompts; `--dry-run` validates without sending the mutation. "
+        "An `owner/repo#N` issue_id still makes a GET lookup first."),
         "",
         "## Commands for this context",
         "",

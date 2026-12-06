@@ -9,7 +9,7 @@ BUNDLE_VERSION = "2026.08.30"
 
 # Response-schema fingerprint -> (collection name, detail name, projection)
 ENTITIES = {
-    "Issue": ("issues", "issue", ["number", "title", "state", "updated_at"]),
+    "Issue": ("issues", "issue", ["id", "number", "title", "state"]),
     "PullRequest": ("pull_requests", "pull_request", ["number", "title", "state", "merged"]),
     "Repository": ("repositories", "repository", ["full_name", "private", "fork", "updated_at"]),
     "User": ("users", "user", ["login", "full_name", "is_admin"]),

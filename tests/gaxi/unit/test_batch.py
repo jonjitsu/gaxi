@@ -234,7 +234,7 @@ class RunBatchTest(unittest.TestCase):
         assert len(support.recorded(session)) == 2
         assert "count: 2 of 2 total" in out
         assert "error" in out
-        assert "issues[2]{error,status,number,title}:" in out
+        assert "issues[2]{error,status,id,number}:" in out
 
     def test_falsey_error_values_still_surface_error_columns(self) -> None:
         responses = [
@@ -255,7 +255,7 @@ class RunBatchTest(unittest.TestCase):
         )
         assert code == 1
         assert len(support.recorded(session)) == 2
-        assert "issues[2]{error,status,number,title}:" in out
+        assert "issues[2]{error,status,id,number}:" in out
         assert "request failed with status 422" in out
 
     def test_all_error_batch_renders_error_columns(self) -> None:
@@ -412,7 +412,7 @@ class RunBatchTest(unittest.TestCase):
         assert len(support.recorded(session)) == 3
         assert "count: 3 of 3 total" in out
         assert "no scripted response" in out
-        assert "issues[3]{error,status,number,title}:" in out
+        assert "issues[3]{error,status,id,number}:" in out
 
     def test_a_singleton_json_array_runs_as_batch(self) -> None:
         code, out, session = run_cli(

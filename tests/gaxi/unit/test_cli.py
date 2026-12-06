@@ -1,10 +1,12 @@
 """Golden output contracts for the command surface."""
 
+import copy
 import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from gaxi import cli
@@ -13,7 +15,7 @@ from gaxi.invocation import Outcome
 from gaxi.repo_context import RepositoryContext
 from gaxi.transport import Transport
 from tests.gaxi import support
-from tests.gaxi.fixtures import document_with_labels
+from tests.gaxi.fixtures import DOCUMENT, document_with_labels
 from tests.gaxi.openapi3_fixtures import OPENAPI3_DOCUMENT
 from tests.gaxi.support import json_response, response, run_cli
 
@@ -69,7 +71,7 @@ class CollectionTest(unittest.TestCase):
                                responses=[json_response([])])
         assert code == 0
         assert out.splitlines()[0] == "count: 0"
-        assert out.splitlines()[1] == "issues[0]{number,title,state,updated_at}:"
+        assert out.splitlines()[1] == "issues[0]{id,number,title,state}:"
 
     def test_next_page_help_when_a_full_page_returns(self) -> None:
         rows = [dict(PULLS[0], number=n) for n in range(20)]
@@ -120,7 +122,7 @@ class ProjectionTest(unittest.TestCase):
         )
         assert code == 2
         assert "did_you_mean: number" in out
-        assert "number, title" in out
+        assert "number, id, title" in out
 
     def test_login_on_issue_fields_does_not_suggest_assignee(self) -> None:
         issue = {
@@ -230,8 +232,9 @@ class JsonOutputTest(unittest.TestCase):
         assert "issue:" in out
         assert "  number: 9" in out
         assert "  title: CI" in out
+        assert "  id: 9" in out
         assert "  status:" not in out
-        assert "omitted[5]: id, status, conclusion, html_url, actor" in out
+        assert "omitted[5]: updated_at, status, conclusion, html_url, actor" in out
         assert "completed" not in out
         assert "alice" not in out
 
@@ -742,3 +745,84 @@ class InputSourceTest(unittest.TestCase):
         assert code == 0
         assert support.recorded(session)[0]["method"] == "PUT"
         assert "  status: 204" in out
+
+
+ISSUE_MOVE = "post:/repos/{owner}/{repo}/projects/{id}/issues/{issue_id}/move"
+
+
+class InputDescriptionTest(unittest.TestCase):
+    def test_a_swagger_two_path_parameter_shows_its_description(self) -> None:
+        code, out, _ = run_cli(["capability", "get:/repos/{owner}/{repo}/issues/{index}"])
+        assert code == 0
+        assert "inputs[3]{name,location,type,required,description}:" in out
+        assert "  index,path,integer,true,Issue number within the repository." in out
+
+    def test_an_openapi3_project_issue_shows_path_and_body_descriptions(self) -> None:
+        code, out, _ = run_cli(["capability", ISSUE_MOVE], document=OPENAPI3_DOCUMENT)
+        assert code == 0
+        assert "  issue_id,path,integer,true,Internal id of the issue." in out
+        assert "  column_id,body,integer,false,Column the issue moves to." in out
+
+    def test_a_project_issue_route_advertises_the_reference_form_in_help(self) -> None:
+        code, out, _ = run_cli(["capability", ISSUE_MOVE], document=OPENAPI3_DOCUMENT)
+        assert code == 0
+        assert (
+            "  - gaxi post /repos/<owner>/<repo>/projects/<id>/issues/{issue_id}/move "
+            'issue_id="<owner>/<repo>#<number>" --allow-unknown'
+        ) in out.splitlines()
+
+    def test_a_route_without_an_issue_id_advertises_no_reference_form(self) -> None:
+        _, out, _ = run_cli(["capability", "get:/repos/{owner}/{repo}/issues/{index}"])
+        assert "issue_id=" not in out
+
+    def test_a_body_property_defined_only_by_a_ref_shows_the_referenced_schema(self) -> None:
+        document = copy.deepcopy(DOCUMENT)
+        definitions: Any = document["definitions"]
+        definitions["CreateIssueOption"]["properties"]["closed"] = {"$ref": "#/definitions/Flag"}
+        definitions["Flag"] = {"type": "boolean", "description": "Create the issue closed."}
+        _, out, _ = run_cli(["capability", "post:/repos/{owner}/{repo}/issues"],
+                            document=document)
+        assert "  closed,body,boolean,false,Create the issue closed." in out
+
+    def test_a_parameter_without_a_description_has_an_empty_cell(self) -> None:
+        _, out, _ = run_cli(["capability", "get:/repos/{owner}/{repo}/issues/{index}"])
+        assert "  owner,path,string,true," in out.splitlines()
+
+    def test_a_body_property_description_is_shown_for_swagger_two(self) -> None:
+        _, out, _ = run_cli(["capability", "post:/repos/{owner}/{repo}/issues"])
+        assert "  closed,body,boolean,false,Create the issue already closed." in out
+
+    def test_a_long_multiline_description_is_collapsed_and_clipped(self) -> None:
+        text = "Line one.\n\n   Line two. " + "z" * 200
+        document = copy.deepcopy(DOCUMENT)
+        definitions: Any = document["definitions"]
+        definitions["CreateIssueOption"]["properties"]["closed"]["description"] = text
+        _, out, _ = run_cli(["capability", "post:/repos/{owner}/{repo}/issues"],
+                            document=document)
+        collapsed = " ".join(text.split())
+        clipped = collapsed[:159] + "…"
+        assert f"  closed,body,boolean,false,{clipped}" in out
+        assert len(clipped) == 160
+
+    def test_an_unresolvable_body_property_reference_keeps_the_detail_view(self) -> None:
+        for ref in ("https://example.com/schemas.json#/Column", "#/components/schemas/Gone"):
+            document = copy.deepcopy(OPENAPI3_DOCUMENT)
+            components: Any = document["components"]
+            schemas: Any = components["schemas"]
+            schemas["MoveProjectIssueOption"]["properties"]["column_id"] = {"$ref": ref}
+            code, out, _ = run_cli(["capability", ISSUE_MOVE], document=document)
+            assert code == 0, out
+            assert "  column_id,body,string,false," in out.splitlines(), ref
+            assert "  issue_id,path,integer,true,Internal id of the issue." in out
+
+
+class ListIdentityTest(unittest.TestCase):
+    def test_the_internal_id_is_projected_and_not_reported_as_omitted(self) -> None:
+        issue = {"id": 1091, "number": 250, "title": "Ship", "state": "open",
+                 "updated_at": "t", "body": "b"}
+        code, out, _ = run_cli(["get", "/repos/acme/widgets/issues"],
+                               responses=[json_response([issue])])
+        assert code == 0
+        assert "issues[1]{id,number,title,state}:" in out
+        assert "  1091,250,Ship,open" in out
+        assert "omitted[2]: updated_at, body" in out

@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from gaxi.capability import Capability
     from gaxi.classify import Classification
     from gaxi.document import Document
+    from gaxi.issue_ref import IssueRef
     from gaxi.jsonshape import JsonValue
     from gaxi.options import RequestOptions
     from gaxi.planner import Planner
@@ -52,6 +53,7 @@ class Invocation:
     planner: Planner
     method: str
     path: str
+    issue_ref: IssueRef | None = None
 
     @property
     def request(self) -> RequestOptions:

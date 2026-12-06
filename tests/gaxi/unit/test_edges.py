@@ -334,6 +334,16 @@ class PlannerEdgeTest(unittest.TestCase):
             "gaxi get /repos/acme/widgets/issues/<index>"
         )
 
+    def test_detail_suggestion_skips_a_leading_identifier_that_cannot_fill_the_placeholder(
+        self,
+    ) -> None:
+        planner = self.planner(
+            "get:/repos/{owner}/{repo}/issues", "/repos/acme/widgets/issues",
+        )
+        assert planner.detail_suggestion(["id", "number", "title"]) == (
+            "gaxi get /repos/acme/widgets/issues/<number>"
+        )
+
     def test_detail_suggestion_rejects_an_incompatible_projected_identifier(self) -> None:
         planner = self.planner(
             "get:/repos/{owner}/{repo}/issues", "/repos/acme/widgets/issues",

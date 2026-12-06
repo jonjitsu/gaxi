@@ -92,10 +92,16 @@ class Planner:
     def retry(self, extra_options: Iterable[str] = ()) -> str:
         """The exact command that repeats this request with added options."""
         assignments = self._fixed_assignments(skip=()) + self._placeholder_assignments()
-        options = list(extra_options)
+        options = self._replay_flags(extra_options)
         if (input_json := self._input_json_option()) is not None:
             options.insert(0, input_json)
         return command(self.cap.method, self.path, assignments, options)
+
+    def _replay_flags(self, extra: Iterable[str]) -> list[str]:
+        """The caller's fixed flags, such as `--dry-run`, then the extra flags."""
+        if self.session is None:
+            return list(extra)
+        return self.session.options.request.replay_flags(extra)
 
     def _input_json_option(self) -> str | None:
         """The ``--input-json`` flag when the batch payload is not in ``binding.body``."""
@@ -311,14 +317,6 @@ class Planner:
         return self.session.credential
 
 
-def _first_identifier_field(fields: Sequence[str]) -> str | None:
-    for field in fields:
-        root = field.split(".")[0]
-        if root in IDENTIFIER_FIELDS:
-            return root
-    return None
-
-
 def _placeholder_compatible(path_param: str, field_name: str) -> bool:
     if field_name == path_param:
         return True
@@ -326,11 +324,15 @@ def _placeholder_compatible(path_param: str, field_name: str) -> bool:
 
 
 def _compatible_identifier(fields: Sequence[str], path_param: str) -> str | None:
-    if (
-        (name := _first_identifier_field(fields))
-        and _placeholder_compatible(path_param, name)
-    ):
-        return name
+    """The first projected identifier that can stand in for the path parameter.
+
+    Scanning past identifiers that cannot fill the placeholder keeps `number` usable
+    on an Issue projection that also carries the internal `id`.
+    """
+    for field in fields:
+        root = field.split(".")[0]
+        if root in IDENTIFIER_FIELDS and _placeholder_compatible(path_param, root):
+            return root
     return None
 
 

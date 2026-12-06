@@ -104,6 +104,21 @@ def _ref_name(node: JsonValue) -> str | None:
     return ref.rsplit("/", 1)[-1] if isinstance(ref, str) else None
 
 
+def _described(own: JsonValue, schema: JsonValue) -> str:
+    """A parameter's own description, else the description of the schema it declares."""
+    if own:
+        return str(own)
+    if isinstance(schema, dict):
+        return str(schema.get("description") or "")
+    return ""
+
+
+def _declared_schema(description: Description, raw: JsonObject) -> JsonValue:
+    """The resolved schema an OpenAPI 3 parameter declares under `schema`, or None."""
+    declared = raw.get("schema")
+    return description.resolve(declared) if isinstance(declared, dict) else None
+
+
 def _param(description: Description, raw: JsonValue) -> Param:
     raw = description.resolve(raw)
     location = raw.get("in")
@@ -121,7 +136,7 @@ def _param(description: Description, raw: JsonValue) -> Param:
             location=location,
             required=bool(raw.get("required")),
             type="object",
-            description=raw.get("description") or "",
+            description=_described(raw.get("description"), schema),
             schema=schema,
         )
     typed = _typed_fields(description, raw)
@@ -135,7 +150,7 @@ def _param(description: Description, raw: JsonValue) -> Param:
         enum=typed.get("enum"),
         items_type=items_type,
         items_enum=items.get("enum"),
-        description=raw.get("description") or "",
+        description=_described(raw.get("description"), _declared_schema(description, raw)),
         default=typed.get("default"),
     )
 
@@ -404,13 +419,14 @@ def _request_body(description: Description, raw: JsonValue) -> Param:
         msg = f"unsupported request body media types {offered}"
         raise UnsupportedError(msg)
     _, media = chosen
+    schema = description.resolve(media.get("schema") or {})
     return Param(
         name=body.get("x-originalParamName") or "body",
         location="body",
         required=bool(body.get("required")),
         type="object",
-        description=body.get("description") or "",
-        schema=description.resolve(media.get("schema") or {}),
+        description=_described(body.get("description"), schema),
+        schema=schema,
     )
 
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from gaxi.capability import UnsupportedError
 from gaxi.document import Aggregate, Document, Lines, Mapping, Scalar, Table
+from gaxi.issue_ref import is_project_issue_route, reference_command
 from gaxi.naming import command
 from gaxi.policy import entity_field_rows, schema_field_names
 from gaxi.suggestions import build, capabilities, capability, collect, lines
@@ -53,8 +55,16 @@ def run(session: Session, terms: Sequence[str]) -> Document:
 
 
 def _summary(cap: Capability) -> str:
-    text = cap.summary or cap.operation_id or ""
+    return _clip(cap.summary or cap.operation_id or "")
+
+
+def _clip(text: str) -> str:
     return text if len(text) <= SUMMARY_LIMIT else text[: SUMMARY_LIMIT - 1] + "…"
+
+
+def _description(text: JsonValue) -> str:
+    """One input description on a single line, clipped to the summary limit."""
+    return _clip(" ".join(text.split())) if isinstance(text, str) else ""
 
 
 def _list_help(
@@ -105,7 +115,8 @@ def detail(session: Session, selector: str) -> Document:
     document.add("capability", mapping)
 
     document.add("inputs", Table(
-        ["name", "location", "type", "required"], _input_rows(cap)))
+        ["name", "location", "type", "required", "description"],
+        _input_rows(cap, session.catalog.description)))
     document.add("responses", Table(
         ["status", "shape", "entity"],
         [[status, spec.kind, spec.entity_ref or ""]
@@ -142,19 +153,56 @@ def _property_value(value: JsonValue) -> JsonValue:
     return ",".join(str(item) for item in value) if isinstance(value, list) else value
 
 
-def _input_rows(cap: Capability) -> list[list[JsonValue]]:
+def _input_rows(cap: Capability, description: Description) -> list[list[JsonValue]]:
     rows: list[list[JsonValue]] = [
-        [param.name, param.binding_location, param.type or "string", bool(param.required)]
+        [
+            param.name,
+            param.binding_location,
+            param.type or "string",
+            bool(param.required),
+            _description(param.description),
+        ]
         for param in cap.params
         if param.location != "body"
     ]
     body_schema = cap.body.schema if cap.body and cap.body.schema else {}
     required_names = body_schema.get("required") or []
     rows += [
-        [name, "body", (schema or {}).get("type", "string"), name in required_names]
+        _body_row(description, name, schema, required=name in required_names)
         for name, schema in _body_properties(cap).items()
     ]
     return rows
+
+
+def _body_row(
+    description: Description,
+    name: str,
+    schema: JsonValue,
+    *,
+    required: bool,
+) -> list[JsonValue]:
+    """One body property, following a `$ref` to the schema it names."""
+    fields = _property_fields(description, schema)
+    return [
+        name,
+        "body",
+        fields.get("type", "string"),
+        required,
+        _description(fields.get("description")),
+    ]
+
+
+def _property_fields(description: Description, schema: JsonValue) -> JsonObject:
+    """The schema a body property names, or the property's own metadata if it names none.
+
+    Following a `$ref` only enriches the row. An external or dangling reference keeps
+    the property as declared, so the detail view still renders.
+    """
+    try:
+        resolved = description.resolve(schema or {})
+    except UnsupportedError:
+        resolved = schema
+    return resolved if isinstance(resolved, dict) else {}
 
 
 def _body_properties(cap: Capability) -> JsonObject:
@@ -169,13 +217,20 @@ def _capability_help(cap: Capability, props: Properties) -> list[str]:
     for segment in cap.path.strip("/").split("/"):
         if segment.startswith("{") and segment.endswith("}"):
             example = example.replace(segment, f"<{segment[1:-1]}>")
-    suggestions = [command(cap.method, example)]
-    if props.confirmation == "required":
-        suggestions[0] += " --yes"
-    elif props.confirmation == "unknown":
-        suggestions[0] += " --allow-unknown"
+    flags = _confirmation_flags(props)
+    suggestions = [command(cap.method, example, options=flags)]
+    if is_project_issue_route(cap):
+        suggestions.append(reference_command(cap.method, example, flags))
     fields = schema_field_names(cap.success_response())
     if fields:
         projection = ",".join(fields[:MAX_PROJECTION_HINT])
         suggestions.append(command(cap.method, example, options=[f"--fields {projection}"]))
     return collect(*suggestions)
+
+
+def _confirmation_flags(props: Properties) -> list[str]:
+    if props.confirmation == "required":
+        return ["--yes"]
+    if props.confirmation == "unknown":
+        return ["--allow-unknown"]
+    return []
