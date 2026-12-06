@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0
+
 - `gaxi capability` shows each input's description. The inputs table had
   only name, location, type, and required, so the compiled descriptions never
   reached the caller. On a project route, `issue_id` is the issue's internal
