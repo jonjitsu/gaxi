@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.1
+
 - Under Python 3.14, the offline test suite could fail with an unraisable
   `_TemporaryFileCloser.__del__` warning. Pytest 9 reports that when
   `urllib.error.HTTPError` bodies are read but the error handle is left open;
