@@ -3,9 +3,10 @@
 import http.client
 import io
 import unittest
+import unittest.mock
 import urllib.error
 from email.message import Message
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -38,6 +39,36 @@ def raw_response(status: int, pairs: list[tuple[str, str]], body: bytes) -> Any:
     return Raw()
 
 
+def http_error(
+    *,
+    body: bytes = b"nope",
+    read_error: BaseException | None = None,
+    close_error: BaseException | None = None,
+) -> tuple[urllib.error.HTTPError, unittest.mock.Mock]:
+    """Build an ``HTTPError`` whose body read or ``close`` can fail after acceptance."""
+
+    class Body:
+        def read(self, _amt: int = -1) -> bytes:
+            if read_error is not None:
+                raise read_error
+            return body
+
+        def close(self) -> None:
+            if close_error is not None:
+                raise close_error
+
+    error = urllib.error.HTTPError(
+        "https://gitea.example.com/x",
+        404,
+        "Not Found",
+        Message(),
+        Body(),  # type: ignore[arg-type]
+    )
+    closer = unittest.mock.Mock(wraps=error.close)
+    cast("Any", error).close = closer
+    return error, closer
+
+
 class HeadersTest(unittest.TestCase):
     def test_lookup_ignores_case_but_keeps_the_original_name(self) -> None:
         headers = Headers([("Content-Type", "application/json")])
@@ -64,10 +95,46 @@ class ResponseTest(unittest.TestCase):
         assert Response(200, []).charset == "utf-8"
 
     def test_reading_drains_the_stream_once(self) -> None:
-        response = Response(200, [], stream=io.BytesIO(b"payload"))
+        stream = io.BytesIO(b"payload")
+        response = Response(200, [], stream=stream)
         assert response.read_all() == b"payload"
         assert response.stream is None
+        assert not stream.closed
         assert response.read_all() == b"payload"
+
+    def test_a_failed_unrelated_stream_read_keeps_the_stream_reference(self) -> None:
+        class FailingBody:
+            closed = False
+
+            def read(self, _amt: int = -1) -> bytes:
+                raise OSError("read failed")
+
+            def close(self) -> None:
+                self.closed = True
+
+        stream = FailingBody()
+        response = Response(200, [], stream=stream)
+        with pytest.raises(OSError, match="read failed"):
+            response.read_all()
+        assert response.stream is stream
+        assert not stream.closed
+
+    def test_a_stream_body_read_failure_still_closes_an_http_error_wrapper(self) -> None:
+        error, closer = http_error(read_error=OSError("read failed"))
+        response = Response(404, [], stream=error)
+        with pytest.raises(OSError, match="read failed"):
+            response.read_all()
+        closer.assert_called_once()
+        assert response.stream is None
+
+    def test_streamed_http_error_cleanup_propagates_base_exception_and_clears_stream(
+        self,
+    ) -> None:
+        error, _closer = http_error(close_error=GeneratorExit())
+        response = Response(404, [], stream=error)
+        with pytest.raises(GeneratorExit):
+            response.read_all()
+        assert response.stream is None
 
 
 class TransportTest(unittest.TestCase):
@@ -108,16 +175,160 @@ class TransportTest(unittest.TestCase):
 
     def test_an_http_error_is_a_response_not_a_failure(self) -> None:
         transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
 
         def opener(request: Any, timeout: int) -> Any:
-            raise urllib.error.HTTPError(
-                "https://gitea.example.com/x", 404, "Not Found", Message(), io.BytesIO(b"nope"),
-            )
+            error, closer = http_error()
+            holders.append((error, closer))
+            raise error
 
         transport._opener.open = opener  # type: ignore[method-assign, assignment]
         response = transport.send("GET", "https://gitea.example.com/x")
         assert response.status == 404
         assert response.body == b"nope"
+        assert len(holders) == 1
+        holders[0][1].assert_called_once()
+
+    def test_a_buffered_http_error_body_read_failure_still_closes_the_wrapper(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error(read_error=TimeoutError("read timed out"))
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        with pytest.raises(TimeoutError, match="read timed out"):
+            transport.send("GET", "https://gitea.example.com/x")
+        assert len(holders) == 1
+        holders[0][1].assert_called_once()
+
+    def test_buffered_http_error_cleanup_failure_does_not_mask_a_successful_read(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error(close_error=OSError("close failed"))
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        response = transport.send("GET", "https://gitea.example.com/x")
+        assert response.status == 404
+        assert response.body == b"nope"
+        holders[0][1].assert_called_once()
+
+    def test_buffered_http_error_cleanup_propagates_keyboard_interrupt(self) -> None:
+        transport = Transport()
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, _closer = http_error(close_error=KeyboardInterrupt())
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        with pytest.raises(KeyboardInterrupt):
+            transport.send("GET", "https://gitea.example.com/x")
+
+    def test_buffered_http_error_cleanup_propagates_generator_exit(self) -> None:
+        transport = Transport()
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, _closer = http_error(close_error=GeneratorExit())
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        with pytest.raises(GeneratorExit):
+            transport.send("GET", "https://gitea.example.com/x")
+
+    def test_buffered_http_error_cleanup_failure_does_not_mask_a_read_error(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error(
+                read_error=TimeoutError("read timed out"),
+                close_error=OSError("close failed"),
+            )
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        with pytest.raises(TimeoutError, match="read timed out"):
+            transport.send("GET", "https://gitea.example.com/x")
+        holders[0][1].assert_called_once()
+
+    def test_a_streamed_http_error_body_read_failure_still_closes_the_wrapper(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error(read_error=TimeoutError("read timed out"))
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        response = transport.send("GET", "https://gitea.example.com/x", stream=True)
+        assert response.status == 404
+        assert response.stream is holders[0][0]
+        with pytest.raises(TimeoutError, match="read timed out"):
+            response.read_all()
+        holders[0][1].assert_called_once()
+        assert response.stream is None
+
+    def test_a_streamed_http_error_body_read_success_closes_the_wrapper(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error()
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        response = transport.send("GET", "https://gitea.example.com/x", stream=True)
+        error, closer = holders[0]
+        assert response.status == 404
+        assert response.body == b""
+        assert response.stream is error
+        closer.assert_not_called()
+        assert response.read_all() == b"nope"
+        closer.assert_called_once()
+        assert response.stream is None
+
+    def test_streamed_http_error_cleanup_failure_does_not_mask_a_successful_read(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error(close_error=OSError("close failed"))
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        response = transport.send("GET", "https://gitea.example.com/x", stream=True)
+        assert response.read_all() == b"nope"
+        assert response.stream is None
+        holders[0][1].assert_called_once()
+
+    def test_streamed_http_error_cleanup_failure_does_not_mask_a_read_error(self) -> None:
+        transport = Transport()
+        holders: list[tuple[urllib.error.HTTPError, unittest.mock.Mock]] = []
+
+        def opener(request: Any, timeout: int) -> Any:
+            error, closer = http_error(
+                read_error=TimeoutError("read timed out"),
+                close_error=OSError("close failed"),
+            )
+            holders.append((error, closer))
+            raise error
+
+        transport._opener.open = opener  # type: ignore[method-assign, assignment]
+        response = transport.send("GET", "https://gitea.example.com/x", stream=True)
+        with pytest.raises(TimeoutError, match="read timed out"):
+            response.read_all()
+        assert response.stream is None
+        holders[0][1].assert_called_once()
 
     def test_an_unreachable_instance_is_a_structured_failure(self) -> None:
         transport = Transport()

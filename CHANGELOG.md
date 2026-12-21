@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Under Python 3.14, the offline test suite could fail with an unraisable
+  `_TemporaryFileCloser.__del__` warning. Pytest 9 reports that when
+  `urllib.error.HTTPError` bodies are read but the error handle is left open;
+  attribution often landed on whatever test ran last, including
+  `test_the_version_is_the_one_declared_in_the_project_metadata`, even though
+  the leak came from the transport test that exercises HTTP error responses.
+  After a buffered transport read or a drained `read_all()` stream, only
+  `urllib.error.HTTPError` wrappers are closed, including when the body read
+  raises. Ordinary cleanup `Exception`s are suppressed so read bytes and read
+  errors are preserved; `BaseException`s still propagate. Consumed streamed
+  `HTTPError` references are cleared before the read attempt. Other responses
+  and streams keep the base transport behavior, including no close on
+  unrelated stream bodies.
+
 ## 1.5.0
 
 - `gaxi capability` shows each input's description. The inputs table had

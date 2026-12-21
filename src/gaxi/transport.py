@@ -35,6 +35,28 @@ class ByteStream(Protocol):
         ...
 
 
+@runtime_checkable
+class _BufferedBody(ByteStream, Protocol):
+    """A urllib response body returned for a non-streamed transport read."""
+
+
+def _release_http_error(error: urllib.error.HTTPError) -> None:
+    """Close an HTTPError wrapper without letting ordinary cleanup errors mask reads."""
+    try:
+        error.close()
+    except Exception:  # noqa: BLE001 -- only ordinary cleanup failures are ignored
+        return
+
+
+def _read_buffered_body(raw: _BufferedBody) -> bytes:
+    """Drain a non-streamed urllib body and release an HTTPError wrapper when present."""
+    try:
+        return raw.read()
+    finally:
+        if isinstance(raw, urllib.error.HTTPError):
+            _release_http_error(raw)
+
+
 class Headers:
     """Case-insensitive response headers preserving their original names."""
 
@@ -94,8 +116,16 @@ class Response:
     def read_all(self) -> bytes:
         """Drain any open stream into `body` and return the whole body."""
         if self.stream is not None and not self.body:
-            self.body = self.stream.read()
-            self.stream = None
+            if isinstance(self.stream, urllib.error.HTTPError):
+                stream = self.stream
+                self.stream = None
+                try:
+                    self.body = stream.read()
+                finally:
+                    _release_http_error(stream)
+            else:
+                self.body = self.stream.read()
+                self.stream = None
         return self.body
 
 
@@ -155,7 +185,8 @@ class Transport:
         status = raw.status if raw.status is not None else 0
         if stream:
             return Response(status, headers_out, url=url, stream=raw)
-        return Response(status, headers_out, body=raw.read(), url=url)
+        body = _read_buffered_body(raw)
+        return Response(status, headers_out, body=body, url=url)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
