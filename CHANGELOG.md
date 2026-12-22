@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.2
+
 - Added `--jq <expr>` to transform a successful JSON API body with jq before
   rendering. Output format is unchanged (TOON default; `--output json|yaml` applies
   to the transformed value). `--jq` and `--fields` are mutually exclusive. The
