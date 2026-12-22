@@ -1,11 +1,22 @@
 """Encoder edge cases: unknown nodes, empty containers, and format selection."""
 
+import json
 import unittest
+from typing import override
 
 import pytest
+import yaml
 
 from gaxi.document import Aggregate, CommaList, Document, Lines, Mapping, Node, Scalar, Table
-from gaxi.encode import encode, format_value, to_json, to_toon, to_yaml
+from gaxi.encode import (
+    _yaml_scalar,
+    encode,
+    format_value,
+    to_json,
+    to_toon,
+    to_yaml,
+    yaml_value,
+)
 
 
 class UnknownNodeTest(unittest.TestCase):
@@ -82,10 +93,51 @@ class NestingTest(unittest.TestCase):
 class ScalarTest(unittest.TestCase):
     def test_yaml_scalars_keep_their_json_types(self) -> None:
         document = Document().add("n", None).add("t", True).add("f", False).add("i", 3)
-        assert to_yaml(document) == "n: null\nt: true\nf: false\ni: 3"
+        assert to_yaml(document) == '"n": null\nt: true\nf: false\ni: 3'
 
     def test_yaml_strings_are_quoted(self) -> None:
         assert to_yaml(Document().add("s", "text")) == 's: "text"'
+
+    def test_yaml_keys_quote_whitespace_control_and_indicators(self) -> None:
+        value = {"\x01k": 1, "a b": 2, "a:b": 3, "plain_key": 4}
+        rendered = yaml_value(value)
+        assert '"\\x01k": 1' in rendered
+        assert '"a b": 2' in rendered
+        assert '"a:b": 3' in rendered
+        assert "plain_key: 4" in rendered
+        loaded = yaml.safe_load(rendered)
+        assert loaded == value
+
+    def test_yaml_scalar_stringifies_non_json_value_objects(self) -> None:
+        class Named:
+            @override
+            def __str__(self) -> str:
+                return "named"
+
+        assert _yaml_scalar(Named()) == '"named"'
+
+    def test_yaml_double_quoted_strings_round_trip_through_safe_load(self) -> None:
+        non_bmp = "\U0001F600"
+        sample = {
+            non_bmp: "trailing\n",
+            "line_sep": "\u2028",
+            "paragraph_sep": "\u2029",
+            "\x7f": "\x9f",
+            "nested": {"": [], "inner": "a\nb"},
+            "\ufffe": "\uffff",
+        }
+        loaded = yaml.safe_load(yaml_value(sample))
+        assert loaded == sample
+
+    def test_yaml_rejects_json_style_surrogate_escapes_for_non_bmp(self) -> None:
+        non_bmp = "\U0001F600"
+        wrong = yaml.safe_load(f"v: {json.dumps(non_bmp)}")["v"]
+        assert wrong != non_bmp
+        assert len(wrong) == 2
+        assert yaml.safe_load(yaml_value(non_bmp)) == non_bmp
+
+    def test_yaml_nested_list_items_use_dash_headers(self) -> None:
+        assert yaml_value([[1]]) == "- - 1"
 
     def test_ambiguous_strings_are_quoted_in_toon(self) -> None:
         assert format_value("true") == '"true"'

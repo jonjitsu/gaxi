@@ -57,13 +57,13 @@ not build checks. `--all-systems` checks every system. The Quickstart calls
 Sync every dependency group:
 
 ```shell
-uv sync --all-groups
+uv sync --all-groups --all-extras
 ```
 
 The check workflow syncs from the lockfile:
 
 ```shell
-uv sync --all-groups --frozen
+uv sync --all-groups --all-extras --frozen
 ```
 
 The console script is `gaxi`. `python -m gaxi` runs the same program.
@@ -250,6 +250,17 @@ collection or an object, `--output json` prints the decoded body. That path
 skips the default projection and truncation at 160 Unicode characters.
 `--fields` limits that body to the named paths and keeps each value as JSON.
 
+`--jq <expr>` runs a [jq](https://jqlang.org/) program on the decoded
+successful JSON API body before rendering. It does not change the output
+format: TOON remains the default and `--output json|yaml` still applies to the
+transformed value. `--jq` and `--fields` are mutually exclusive. API errors,
+batch wrappers, `--raw`, `--save`, `--dry-run`, and non-API commands do not run
+jq. Install the optional binding with `uv pip install 'gaxi[jq]'` (or
+`uv sync --all-extras`). When jq yields one value, that value is rendered; zero
+or multiple values are rendered as a JSON array of results. TOON uses a generic
+JSON mapping (objects, uniform flat-object tables, scalar lists, otherwise
+JSON-lines per element; root scalars and non-object roots are named `result`).
+
 A batch is one array of result rows. A successful object response keeps its
 fields. A collection response becomes a count row. A status or failure
 response becomes a summary row. `--fields` selects from those rows.
@@ -350,11 +361,11 @@ also sets `LD_LIBRARY_PATH` so the development-group binary wheels can load.
 Sync, then run the quality gate:
 
 ```shell
-uv sync --all-groups
+uv sync --all-groups --all-extras
 uv run invoke verify
 ```
 
-The check workflow syncs with `uv sync --all-groups --frozen`.
+The check workflow syncs with `uv sync --all-groups --all-extras --frozen`.
 `uv run invoke verify` runs the python-codeforge `check` gate, then
 `docs-check`. `uv run invoke docs` rewrites `docs/cli.md`.
 `uv run invoke docs-check` fails when that file is stale.

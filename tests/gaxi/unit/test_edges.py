@@ -83,7 +83,7 @@ class GitTest(unittest.TestCase):
 class YamlScalarTest(unittest.TestCase):
     def test_a_bare_scalar_document_renders_as_one_line(self) -> None:
         assert _yaml_lines(3, 0) == ["3"]
-        assert to_yaml(Document()) == ""
+        assert to_yaml(Document()) == "{}"
 
 
 class JsonBodyEdgeTest(unittest.TestCase):

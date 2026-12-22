@@ -15,6 +15,7 @@ from gaxi.errors import EXIT_FAILURE, GaxiError, UsageError
 from gaxi.http import FIRST_FAILURE, FIRST_REDIRECT, FIRST_SUCCESS, parse_int, request_headers
 from gaxi.invocation import Fetched, Invocation, Outcome
 from gaxi.issue_ref import reference_hint, resolve_issue_ref, take_assignment
+from gaxi.jqtransform import reject_jq_with_transport
 from gaxi.naming import command
 from gaxi.planner import Planner
 from gaxi.render import file_receipt
@@ -290,6 +291,14 @@ def _check_execution_policy(inv: Invocation) -> None:
 
 def _check_transport_options(inv: Invocation) -> None:
     request = inv.request
+    output = inv.session.options.output
+    reject_jq_with_transport(
+        output.jq,
+        dry_run=request.dry_run,
+        raw=request.raw,
+        save=request.save,
+        batch=inv.binding.is_batch(),
+    )
     if inv.binding.is_batch() and (request.save or request.raw):
         msg = "--input-json batch requests cannot use --save or --raw"
         raise UsageError(msg)

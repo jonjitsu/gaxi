@@ -24,6 +24,7 @@ from gaxi.encode import dumps_json, encode
 from gaxi.errors import EXIT_FAILURE, GaxiError, UsageError
 from gaxi.invocation import Outcome
 from gaxi.invoke import run_request
+from gaxi.jqtransform import encode_jq_value, reject_jq_on_command
 from gaxi.naming import executable
 from gaxi.options import Options, build_options
 from gaxi.session import Session
@@ -50,6 +51,7 @@ VALUE_OPTIONS = {
     "--limit": "limit",
     "--page": "page",
     "--helper": "helper",
+    "--jq": "jq",
 }
 FLAG_OPTIONS = {
     "--full": "full",
@@ -203,14 +205,18 @@ HANDLERS: dict[str, Callable[[Invocation, Session], Outcome]] = {
 }
 
 
-def dispatch(invocation: Invocation, session: Session) -> Outcome:
-    """Run one parsed invocation."""
-    name = invocation.name
-    if invocation.wants_version:
-        return Outcome(helpdoc.version_document())
-    if name is None:
-        document = helpdoc.root_help() if invocation.wants_help else home_command.run(session)
-        return Outcome(document)
+def _home_document(invocation: Invocation, session: Session) -> Document:
+    reject_jq_on_command(invocation.options.output.jq, None)
+    return home_command.run(session)
+
+
+def _dispatch_home(invocation: Invocation, session: Session) -> Outcome:
+    if invocation.wants_help:
+        return Outcome(helpdoc.root_help())
+    return Outcome(_home_document(invocation, session))
+
+
+def _dispatch_named(invocation: Invocation, session: Session, name: str) -> Outcome:
     if name in VERBS:
         if invocation.wants_help:
             return Outcome(helpdoc.verb_help(name))
@@ -225,7 +231,18 @@ def dispatch(invocation: Invocation, session: Session) -> Outcome:
         )
     if invocation.wants_help:
         return Outcome(helpdoc.command_help(name))
+    reject_jq_on_command(invocation.options.output.jq, name)
     return handler(invocation, session)
+
+
+def dispatch(invocation: Invocation, session: Session) -> Outcome:
+    """Run one parsed invocation."""
+    if invocation.wants_version:
+        return Outcome(helpdoc.version_document())
+    name = invocation.name
+    if name is None:
+        return _dispatch_home(invocation, session)
+    return _dispatch_named(invocation, session, name)
 
 
 def _configure_help_suppression(
@@ -248,6 +265,13 @@ def _write_outcome(
 ) -> int:
     if outcome.raw is not None:
         _write_raw(stream, outcome.raw)
+        return outcome.exit_code
+    if outcome.jq_render is not None:
+        _write_text(
+            stream,
+            encode_jq_value(outcome.jq_render.value, options.output.format),
+            secrets,
+        )
         return outcome.exit_code
     if outcome.emit_json_body and options.output.format == "json":
         _write_text(stream, dumps_json(outcome.json_body), secrets)

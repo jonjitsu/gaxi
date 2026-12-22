@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added `--jq <expr>` to transform a successful JSON API body with jq before
+  rendering. Output format is unchanged (TOON default; `--output json|yaml` applies
+  to the transformed value). `--jq` and `--fields` are mutually exclusive. The
+  Python `jq` binding is an optional extra (`gaxi[jq]` on PyPI; bundled in the
+  Nix `gaxi` package). jq runs only on successful verb responses classified as
+  JSON collections or objects; errors, batches, `--raw`, `--save`, `--dry-run`,
+  and non-API commands reject the flag or leave API errors untransformed. One jq
+  result renders directly; zero or many render as a JSON array. TOON uses a
+  deterministic generic JSON-to-document mapping. See ADR 0020.
+
 ## 1.5.1
 
 - Under Python 3.14, the offline test suite could fail with an unraisable

@@ -15,6 +15,7 @@ from gaxi.errors import EXIT_FAILURE, GaxiError
 from gaxi.fields import MAX_DECLARED_FIELDS
 from gaxi.fields import fields as resolve_fields
 from gaxi.invocation import Outcome
+from gaxi.jqtransform import outcome_for_jq, require_json_api_kind
 from gaxi.naming import command
 from gaxi.planner import FORBIDDEN
 from gaxi.policy import fallback_projection, schema_field_names
@@ -45,24 +46,13 @@ def render_classification(
 ) -> Outcome:
     """Shape one classified response into the result the caller receives."""
     request = inv.request
+    jq_expr = inv.session.options.output.jq
     if classification.kind == "error":
-        details: list[tuple[str, JsonValue]] = []
-        if classification.status == FORBIDDEN:
-            credential = inv.session.credential
-            if credential:
-                details.append(("credential", credential.source))
-        return Outcome(
-            render.error(
-                _error_message(classification),
-                status=classification.status,
-                request=inv.request_line,
-                details=details,
-                help_commands=inv.planner.for_error(classification.status),
-            ),
-            exit_code=EXIT_FAILURE,
-        )
+        return _api_error_outcome(inv, classification)
     if request.raw:
         return Outcome(raw=response.read_all())
+    if jq_outcome := _jq_outcome(inv, jq_expr, classification, response):
+        return jq_outcome
     if _json_output(inv) and classification.kind in {"collection", "object"}:
         return Outcome(
             emit_json_body=True,
@@ -190,6 +180,41 @@ def _batch_result_fields(fields: list[str], items: Sequence[JsonValue]) -> list[
     remaining = MAX_DECLARED_FIELDS - len(leading) - len(missing)
     others = [name for name in fields if name not in error_fields][:remaining]
     return leading + missing + others
+
+
+def _api_error_outcome(inv: Invocation, classification: Classification) -> Outcome:
+    details: list[tuple[str, JsonValue]] = []
+    if classification.status == FORBIDDEN:
+        credential = inv.session.credential
+        if credential:
+            details.append(("credential", credential.source))
+    return Outcome(
+        render.error(
+            _error_message(classification),
+            status=classification.status,
+            request=inv.request_line,
+            details=details,
+            help_commands=inv.planner.for_error(classification.status),
+        ),
+        exit_code=EXIT_FAILURE,
+    )
+
+
+def _jq_outcome(
+    inv: Invocation,
+    jq_expr: str | None,
+    classification: Classification,
+    response: Response,
+) -> Outcome | None:
+    if jq_expr is None:
+        return None
+    require_json_api_kind(
+        inv,
+        jq_expr,
+        classification.kind,
+        status=classification.status,
+    )
+    return outcome_for_jq(inv, jq_expr, _decoded_body(response))
 
 
 def _json_output(inv: Invocation) -> bool:

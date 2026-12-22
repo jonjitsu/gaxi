@@ -32,6 +32,10 @@ GLOBAL_OPTIONS: list[Option] = [
     ("--output <format>", "toon|json|yaml", "toon",
      ("json returns a successful API body without the default projection; "
       "toon and yaml encode the logical result.")),
+    ("--jq <expr>", "jq program", "none",
+     ("Transform a successful JSON API body with jq before rendering. Does not "
+      "change the output format. Mutually exclusive with --fields. Requires "
+      "the gaxi[jq] extra.")),
     ("--anonymous", "flag", "false", "Send no credential even when one is bound to the origin."),
     ("--refresh", "flag", "false", "Re-fetch the instance description instead of using the cache."),
     ("--timeout <seconds>", "integer", "30", "HTTP timeout for one request."),

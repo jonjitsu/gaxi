@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING
 
 from gaxi.document import (
@@ -22,6 +23,46 @@ if TYPE_CHECKING:
 
 INDENT = "  "
 _AMBIGUOUS = {"true", "false", "null", "-", ""}
+_YAML_RESERVED_KEY_WORDS = frozenset(
+    {
+        "true",
+        "false",
+        "null",
+        "yes",
+        "no",
+        "on",
+        "off",
+        "y",
+        "n",
+        "~",
+    },
+)
+_YAML_SAFE_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_C0_MAX_CODE_POINT = 0x1F
+_DEL_CODE_POINT = 0x7F
+_C1_MIN_CODE_POINT = 0x80
+_C1_MAX_CODE_POINT = 0x9F
+_NEL_CODE_POINT = 0x85
+_LINE_SEPARATOR_CODE_POINT = 0x2028
+_PARAGRAPH_SEPARATOR_CODE_POINT = 0x2029
+_BMP_MAX_CODE_POINT = 0xFFFF
+_PRINTABLE_ASCII_MIN = 0x20
+_PRINTABLE_ASCII_MAX = 0x7E
+_YAML_CHAR_ESCAPES = {
+    '"': '\\"',
+    "\\": "\\\\",
+    "\n": "\\n",
+    "\t": "\\t",
+    "\r": "\\r",
+    "\0": "\\0",
+}
+_YAML_U_ESCAPED_CODE_POINTS = frozenset(
+    {
+        _NEL_CODE_POINT,
+        _LINE_SEPARATOR_CODE_POINT,
+        _PARAGRAPH_SEPARATOR_CODE_POINT,
+    },
+)
 
 
 def _looks_numeric(text: str) -> bool:
@@ -76,7 +117,10 @@ def _aggregate_lines(key: str, node: Aggregate) -> list[str]:
 
 
 def _mapping_lines(key: str, node: Mapping, depth: int) -> list[str]:
-    lines = [f"{INDENT * depth}{key}:"]
+    pad = INDENT * depth
+    if not node.pairs:
+        return [f"{pad}{key}: {{}}"]
+    lines = [f"{pad}{key}:"]
     for child_key, child in node.pairs:
         lines.extend(_node_lines(child_key, child, depth + 1))
     return lines
@@ -190,6 +234,45 @@ def to_json(document: Document) -> str:
     return dumps_json(to_object(document))
 
 
+def _yaml_key_is_safe(key: str) -> bool:
+    """True when a key may appear bare without changing YAML 1.1 meaning."""
+    if key.lower() in _YAML_RESERVED_KEY_WORDS:
+        return False
+    return _YAML_SAFE_KEY.fullmatch(key) is not None
+
+
+def _yaml_double_quoted_piece(char: str) -> str:
+    """Escape one Unicode code point for a YAML double-quoted string."""
+    if (literal := _YAML_CHAR_ESCAPES.get(char)) is not None:
+        return literal
+    code = ord(char)
+    if (
+        code <= _C0_MAX_CODE_POINT
+        or code == _DEL_CODE_POINT
+        or _C1_MIN_CODE_POINT <= code <= _C1_MAX_CODE_POINT
+    ):
+        return f"\\x{code:02x}"
+    if code in _YAML_U_ESCAPED_CODE_POINTS:
+        return f"\\u{code:04x}"
+    if code > _BMP_MAX_CODE_POINT:
+        return f"\\U{code:08X}"
+    if _PRINTABLE_ASCII_MIN <= code <= _PRINTABLE_ASCII_MAX:
+        return char
+    return f"\\u{code:04x}"
+
+
+def _yaml_double_quoted(text: str) -> str:
+    """Render one string as a YAML double-quoted scalar."""
+    return '"' + "".join(_yaml_double_quoted_piece(char) for char in text) + '"'
+
+
+def _yaml_key(key: str) -> str:
+    """Format one mapping key so arbitrary names round-trip as strings."""
+    if _yaml_key_is_safe(key):
+        return key
+    return _yaml_double_quoted(key)
+
+
 def _yaml_scalar(value: object) -> str:
     if value is None:
         return "null"
@@ -199,22 +282,32 @@ def _yaml_scalar(value: object) -> str:
         return "false"
     if isinstance(value, int | float):
         return str(value)
-    return json.dumps(str(value), ensure_ascii=False)
+    if isinstance(value, str):
+        return _yaml_double_quoted(value)
+    return _yaml_double_quoted(str(value))
 
 
 def _yaml_child(key: str, child: JsonValue, depth: int) -> list[str]:
     pad = INDENT * depth
+    label = _yaml_key(key)
     if isinstance(child, dict | list):
         if child:
-            return [f"{pad}{key}:", *_yaml_lines(child, depth + 1)]
+            return [f"{pad}{label}:", *_yaml_lines(child, depth + 1)]
         empty = "{}" if isinstance(child, dict) else "[]"
-        return [f"{pad}{key}: {empty}"]
-    return [f"{pad}{key}: {_yaml_scalar(child)}"]
+        return [f"{pad}{label}: {empty}"]
+    return [f"{pad}{label}: {_yaml_scalar(child)}"]
 
 
 def _yaml_item(item: JsonValue, depth: int) -> list[str]:
     pad = INDENT * depth
-    if isinstance(item, dict | list) and item:
+    if isinstance(item, dict):
+        if not item:
+            return [f"{pad}- {{}}"]
+        inner = _yaml_lines(item, depth + 1)
+        return [f"{pad}- {inner[0].strip()}", *inner[1:]]
+    if isinstance(item, list):
+        if not item:
+            return [f"{pad}- []"]
         inner = _yaml_lines(item, depth + 1)
         return [f"{pad}- {inner[0].strip()}", *inner[1:]]
     return [f"{pad}- {_yaml_scalar(item)}"]
@@ -236,7 +329,16 @@ def _yaml_lines(value: JsonValue, depth: int) -> list[str]:
 
 def to_yaml(document: Document) -> str:
     """Render the document as YAML."""
-    return "\n".join(_yaml_lines(to_object(document), 0))
+    return yaml_value(to_object(document))
+
+
+def yaml_value(value: JsonValue) -> str:
+    """Render one JSON value as YAML."""
+    if isinstance(value, dict) and not value:
+        return "{}"
+    if isinstance(value, list) and not value:
+        return "[]"
+    return "\n".join(_yaml_lines(value, 0))
 
 
 def encode(document: Document, output_format: str) -> str:

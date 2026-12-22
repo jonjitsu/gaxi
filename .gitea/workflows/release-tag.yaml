@@ -27,7 +27,7 @@ jobs:
           enable-cache: true
           python-version: "3.13"
       - name: Sync the development environment
-        run: uv sync --all-groups --frozen
+        run: uv sync --all-groups --all-extras --frozen
 
       - name: Read the released version
         id: released

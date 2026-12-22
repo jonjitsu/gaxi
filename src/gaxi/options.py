@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gaxi.errors import UsageError
+from gaxi.jqtransform import reject_jq_with_fields, reject_jq_with_static_transport
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -76,6 +77,7 @@ class OutputOptions:
     """Options for encoding structured results on stdout."""
 
     format: str = "toon"
+    jq: str | None = None
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,15 @@ def build_options(values: Mapping[str, object]) -> Options:
     setup = SetupOptions(
         path=_optional_str(values.get("path")),
     )
-    output = OutputOptions(format=_coerce_output(values.get("output", "toon")))
+    jq = _coerce_jq(values.get("jq"))
+    output = OutputOptions(format=_coerce_output(values.get("output", "toon")), jq=jq)
+    reject_jq_with_fields(jq, request.fields)
+    reject_jq_with_static_transport(
+        jq,
+        dry_run=request.dry_run,
+        raw=request.raw,
+        save=request.save,
+    )
     auth = AuthOptions(
         helper=_optional_str(values.get("helper")),
         token_stdin=bool(values.get("token_stdin")),
@@ -155,6 +165,16 @@ def _coerce_fields(value: object) -> tuple[str, ...] | None:
     text = str(value)
     fields = tuple(part.strip() for part in text.split(",") if part.strip())
     return fields or None
+
+
+def _coerce_jq(value: object) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        msg = "--jq requires a non-empty expression"
+        raise UsageError(msg)
+    return text
 
 
 def _coerce_output(value: object) -> str:

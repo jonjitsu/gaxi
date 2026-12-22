@@ -25,14 +25,17 @@ python3Packages.buildPythonApplication {
 
   build-system = [ python3Packages.setuptools ];
 
-  # gaxi speaks HTTP through the standard library, so the runtime closure is
-  # the interpreter alone. The dev group (python-codeforge) is a quality gate,
-  # not a dependency of the released package.
-  dependencies = [ ];
+  # gaxi speaks HTTP through the standard library; the released package adds the
+  # optional jq binding so ``--jq`` works in the Nix build. The dev group
+  # (python-codeforge) is a quality gate, not a runtime dependency of PyPI wheels.
+  dependencies = [
+    python3Packages.jq
+  ];
 
   nativeCheckInputs = [
     python3Packages.pytestCheckHook
     python3Packages.hypothesis
+    python3Packages.pyyaml
   ];
 
   # The integration suite drives a live instance (GAXI_TEST_SERVER) and the

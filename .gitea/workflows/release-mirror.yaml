@@ -55,7 +55,7 @@ jobs:
           enable-cache: true
           python-version: "3.13"
       - name: Sync the development environment
-        run: uv sync --all-groups --frozen
+        run: uv sync --all-groups --all-extras --frozen
 
       # Built from the tagged tree, so the asset is the reviewed commit. The
       # filename carries the version setuptools read from `pyproject.toml`, so a

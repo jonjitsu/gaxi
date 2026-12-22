@@ -33,7 +33,7 @@ jobs:
           enable-cache: true
           python-version: "3.13"
       - name: Sync the development environment
-        run: uv sync --all-groups --frozen
+        run: uv sync --all-groups --all-extras --frozen
 
       # Right after a release lands, `## Unreleased` is empty and this is a
       # no-op. Whether the tree changed is the signal, not the commit message:
@@ -61,7 +61,7 @@ jobs:
       # follow the new lock before the gate runs.
       - name: Re-sync onto the bumped lock
         if: steps.prepare.outputs.prepared == 'true'
-        run: uv sync --all-groups --frozen
+        run: uv sync --all-groups --all-extras --frozen
 
       - name: Verify the prepared tree
         if: steps.prepare.outputs.prepared == 'true'

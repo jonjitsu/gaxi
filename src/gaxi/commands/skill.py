@@ -94,6 +94,9 @@ def run(session: Session) -> str:
         ("- `--output json` returns the successful API response body with no default "
         "projection and no truncation. `--fields` still limits that body to the named "
         "paths. toon and yaml keep the projected logical result."),
+        ("- `--jq` transforms a successful JSON API body with jq before rendering; "
+        "`--output` still selects toon, json, or yaml for the transformed value. "
+        "`--jq` and `--fields` are mutually exclusive and require the gaxi[jq] extra."),
         ("- Failures are structured on stdout with exit 1; validation failures exit 2 "
         "before any request is sent."),
         "- `help[]` lists the next executable commands.",

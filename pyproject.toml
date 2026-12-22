@@ -14,6 +14,11 @@ dependencies = []
 [project.scripts]
 gaxi = "gaxi.cli:main"
 
+[project.optional-dependencies]
+jq = [
+    "jq>=1.11",
+]
+
 [dependency-groups]
 dev = ["python-codeforge"]
 
@@ -106,6 +111,10 @@ enable_error_code = [
 
 [[tool.mypy.overrides]]
 module = ["invoke.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["yaml"]
 ignore_missing_imports = true
 
 [tool.pyright]

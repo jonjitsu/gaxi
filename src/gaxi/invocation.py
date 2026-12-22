@@ -23,6 +23,13 @@ if TYPE_CHECKING:
     from gaxi.transport import Response
 
 
+@dataclass(frozen=True)
+class JqRender:
+    """A jq-transformed JSON value waiting for format-specific encoding."""
+
+    value: JsonValue
+
+
 class Outcome:
     """What a command produced: a document, a JSON body, or exact bytes for `--raw`."""
 
@@ -34,12 +41,14 @@ class Outcome:
         *,
         json_body: JsonValue = None,
         emit_json_body: bool = False,
+        jq_render: JqRender | None = None,
     ) -> None:
         self.document = document
         self.raw = raw
         self.exit_code = exit_code
         self.json_body = json_body
         self.emit_json_body = emit_json_body
+        self.jq_render = jq_render
 
 
 @dataclass(frozen=True)
