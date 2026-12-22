@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.3
+
 - `--jq` is now visible through runtime capability discovery. Before, an agent
   that learned the CLI from `gaxi capabilities` and `gaxi capability` had no
   signal that `--jq` existed unless it read `--help` or the README.
