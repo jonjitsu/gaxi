@@ -223,6 +223,86 @@ class CapabilityDetailTest(unittest.TestCase):
         assert "parent,object," in out
 
 
+def _help_lines(out: str) -> list[str]:
+    """The `help[]` entries of one rendered TOON document."""
+    _, _, tail = out.partition("help[")
+    return [line.removeprefix("  - ") for line in tail.splitlines()[1:] if line.startswith("  - ")]
+
+
+class JqDiscoverabilityTest(unittest.TestCase):
+    def test_a_json_collection_capability_advertises_the_jq_transform(self) -> None:
+        code, out, _ = run_cli(["capability", "get:/repos/{owner}/{repo}/issues"])
+        assert code == 0
+        assert '  projection: "id,number,title,state"\n  transform: --jq <expr>\n' in out
+        assert "\ntransform:" not in out
+        assert _help_lines(out) == [
+            "gaxi get /repos/<owner>/<repo>/issues",
+            "gaxi get /repos/<owner>/<repo>/issues --fields id,number,title,state",
+        ]
+
+    def test_a_json_object_capability_advertises_the_jq_transform(self) -> None:
+        code, out, _ = run_cli(["capability", "post:/repos/{owner}/{repo}/issues"])
+        assert code == 0
+        assert "  transform: --jq <expr>" in out
+
+    def test_non_json_capabilities_do_not_advertise_the_jq_transform(self) -> None:
+        for key in (
+            "delete:/repos/{owner}/{repo}/issues/comments/{id}",
+            "get:/repos/{owner}/{repo}/archive/{archive}",
+            "get:/repos/{owner}/{repo}/pulls/{index}.{diffType}",
+            "get:/repos/{owner}/{repo}/redirect",
+            "get:/admin/unsupported",
+        ):
+            with self.subTest(key=key):
+                code, out, _ = run_cli(["capability", key])
+                assert code == 0
+                assert "transform:" not in out
+                assert "--jq" not in out
+
+    def test_the_catalog_suggests_jq_for_the_first_json_capability_on_the_page(self) -> None:
+        code, out, _ = run_cli(["capabilities", "repos", "--limit", "3"])
+        assert code == 0
+        assert _help_lines(out) == [
+            "gaxi capability delete:/repos/{owner}/{repo}/issues/comments/{id}",
+            "gaxi capabilities repos --page 2",
+            "gaxi get /repos/search --jq '<expr>'",
+        ]
+        assert "help[3]:" in out
+
+    def test_the_catalog_jq_hint_carries_the_confirmation_flag(self) -> None:
+        code, out, _ = run_cli(["capabilities", "dependencies"])
+        assert code == 0
+        jq_hints = [line for line in _help_lines(out) if "--jq" in line]
+        assert len(jq_hints) == 1
+        path = "/repos/<owner>/<repo>/issues/<index>/dependencies"
+        assert jq_hints[0].startswith(f"gaxi post {path} ")
+        assert jq_hints[0].endswith(" --jq '<expr>'")
+
+    def test_the_catalog_omits_the_jq_hint_without_a_json_capability(self) -> None:
+        code, out, _ = run_cli(["capabilities", "archive"])
+        assert code == 0
+        assert "--jq" not in out
+        assert _help_lines(out) == ["gaxi capability get:/repos/{owner}/{repo}/archive/{archive}"]
+
+    def test_the_catalog_keeps_help_within_three_suggestions(self) -> None:
+        for args in (
+            ["capabilities"],
+            ["capabilities", "--limit", "1"],
+            ["capabilities", "issues"],
+            ["capabilities", "repos", "--limit", "1", "--page", "2"],
+        ):
+            with self.subTest(args=args):
+                code, out, _ = run_cli(args)
+                assert code == 0
+                assert 1 <= len(_help_lines(out)) <= 3
+
+    def test_an_empty_catalog_page_has_no_jq_hint(self) -> None:
+        code, out, _ = run_cli(["capabilities", "no-such-term"])
+        assert code == 0
+        assert "count: 0" in out
+        assert "--jq" not in out
+
+
 class SetupTest(unittest.TestCase):
     def test_setup_requires_a_known_action(self) -> None:
         code, out, _ = run_cli(["setup"])

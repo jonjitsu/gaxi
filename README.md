@@ -261,6 +261,13 @@ or multiple values are rendered as a JSON array of results. TOON uses a generic
 JSON mapping (objects, uniform flat-object tables, scalar lists, otherwise
 JSON-lines per element; root scalars and non-object roots are named `result`).
 
+Capability discovery shows where `--jq` applies. `gaxi capability <key>` adds
+`transform: --jq <expr>` to the `capability` mapping when the resolved success
+response is a JSON collection or object. When the current `gaxi capabilities`
+page lists such an operation, `help[]` includes a `--jq '<expr>'` template for
+the first one. Status, file, text, redirect, and unavailable capabilities show
+neither hint.
+
 A batch is one array of result rows. A successful object response keeps its
 fields. A collection response becomes a count row. A status or failure
 response becomes a summary row. `--fields` selects from those rows.

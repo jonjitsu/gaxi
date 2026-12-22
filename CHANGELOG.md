@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `--jq` is now visible through runtime capability discovery. Before, an agent
+  that learned the CLI from `gaxi capabilities` and `gaxi capability` had no
+  signal that `--jq` existed unless it read `--help` or the README.
+  `gaxi capability <key>` now adds `transform: --jq <expr>` inside the existing
+  `capability` mapping when the resolved success response is a JSON collection
+  or object. `gaxi capabilities` adds a `--jq '<expr>'` command template to
+  `help[]` for the first JSON-capable operation on the page, carrying any
+  confirmation flag it needs, and stays within three suggestions. Both hints
+  use the same resolved response kind the classifier uses at runtime, so they
+  appear exactly where `--jq` is accepted. Status, file, text, redirect, and
+  unavailable capabilities show neither hint. The capabilities table schema and
+  `--jq` behavior are unchanged.
+
 ## 1.5.2
 
 - Added `--jq <expr>` to transform a successful JSON API body with jq before

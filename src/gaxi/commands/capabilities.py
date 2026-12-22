@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from gaxi.capability import UnsupportedError
 from gaxi.document import Aggregate, Document, Lines, Mapping, Scalar, Table
 from gaxi.issue_ref import is_project_issue_route, reference_command
-from gaxi.naming import command
+from gaxi.naming import command, shell_quote
 from gaxi.policy import entity_field_rows, schema_field_names
 from gaxi.suggestions import build, capabilities, capability, collect, lines
 
@@ -24,6 +24,9 @@ DEFAULT_LIMIT = 20
 SUMMARY_LIMIT = 160
 MAX_PROJECTION_HINT = 4
 POLICY_PROPERTIES = ("effect", "confirmation", "retry", "response", "entity", "projection")
+JQ_RESPONSE_KINDS = frozenset({"collection", "object"})
+JQ_TRANSFORM = "--jq <expr>"
+JQ_OPTION = f"--jq {shell_quote('<expr>')}"
 
 
 def run(session: Session, terms: Sequence[str]) -> Document:
@@ -49,9 +52,28 @@ def run(session: Session, terms: Sequence[str]) -> Document:
         for cap in window
     ]
     document.add("capabilities", Table(["method", "path", "summary", "effect"], rows))
-    rendered = lines(*_list_help(window, matched, terms, page, limit))
+    rendered = lines(*_list_help(window, matched, terms, page, limit), _jq_help(session, window))
     _attach_help(document, rendered)
     return document
+
+
+def _jq_help(session: Session, window: Sequence[Capability]) -> str | None:
+    """A `--jq` template for the first capability on the page with a JSON body."""
+    for cap in window:
+        props = session.policy.resolve(cap)
+        if _supports_jq(props):
+            flags = _confirmation_flags(props)
+            return command(cap.method, _example_path(cap), options=[*flags, JQ_OPTION])
+    return None
+
+
+def _supports_jq(props: Properties) -> bool:
+    """Whether the resolved success response is JSON that `--jq` can transform.
+
+    This is the same resolved kind the response classifier receives, so the hint
+    appears exactly where `--jq` is accepted at runtime.
+    """
+    return props.response in JQ_RESPONSE_KINDS
 
 
 def _summary(cap: Capability) -> str:
@@ -105,13 +127,7 @@ def detail(session: Session, selector: str) -> Document:
         document.add("capability", mapping)
         _attach_help(document, lines(capabilities()))
         return document
-    mapping.add("effect", Scalar(props.effect))
-    mapping.add("confirmation", Scalar(props.confirmation))
-    mapping.add("retry", Scalar(props.retry))
-    mapping.add("response", Scalar(props.response))
-    mapping.add("entity", Scalar(props.entity))
-    if props.projection:
-        mapping.add("projection", Scalar(",".join(props.projection)))
+    _add_execution_properties(mapping, props)
     document.add("capability", mapping)
 
     document.add("inputs", Table(
@@ -131,6 +147,19 @@ def detail(session: Session, selector: str) -> Document:
     ))
     _attach_help(document, lines(*_capability_help(cap, props)))
     return document
+
+
+def _add_execution_properties(mapping: Mapping, props: Properties) -> None:
+    """The resolved policy, projection, and `--jq` hint of one available capability."""
+    mapping.add("effect", Scalar(props.effect))
+    mapping.add("confirmation", Scalar(props.confirmation))
+    mapping.add("retry", Scalar(props.retry))
+    mapping.add("response", Scalar(props.response))
+    mapping.add("entity", Scalar(props.entity))
+    if props.projection:
+        mapping.add("projection", Scalar(",".join(props.projection)))
+    if _supports_jq(props):
+        mapping.add("transform", Scalar(JQ_TRANSFORM))
 
 
 def _attach_help(document: Document, rendered: Lines | None) -> None:
@@ -212,11 +241,17 @@ def _body_properties(cap: Capability) -> JsonObject:
     return properties
 
 
-def _capability_help(cap: Capability, props: Properties) -> list[str]:
+def _example_path(cap: Capability) -> str:
+    """The capability path with each whole-segment parameter as a `<name>` placeholder."""
     example = cap.path
     for segment in cap.path.strip("/").split("/"):
         if segment.startswith("{") and segment.endswith("}"):
             example = example.replace(segment, f"<{segment[1:-1]}>")
+    return example
+
+
+def _capability_help(cap: Capability, props: Properties) -> list[str]:
+    example = _example_path(cap)
     flags = _confirmation_flags(props)
     suggestions = [command(cap.method, example, options=flags)]
     if is_project_issue_route(cap):
